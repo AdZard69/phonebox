@@ -10,6 +10,8 @@ import android.content.BroadcastReceiver
 import android.app.KeyguardManager
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
+import androidx.annotation.RequiresApi
 import android.content.res.Configuration
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -589,6 +591,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
         panel.webViewClient = object : WebViewClient() {
+            @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url
                 if (url.host == ASSET_HOST && url.path?.startsWith("/agent/") == true)
@@ -606,6 +609,16 @@ class MainActivity : Activity(), SensorEventListener {
                 // The panel's own host never goes to the network: over plain http someone on the network could answer
                 // it, and such a page would run in the panel's origin (with the bridge key).
                 if (r == null && url.host == ASSET_HOST) return FORBIDDEN()
+                return r
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun shouldInterceptRequest(view: WebView, urlString: String): WebResourceResponse? {
+                val url = Uri.parse(urlString)
+                if (url.host == ASSET_HOST && url.path?.startsWith("/agent/") == true) return forbiddenLegacy()
+                val r = assetLoader.shouldInterceptRequest(url)
+                if (r != null && url.path?.endsWith(".js") == true) r.mimeType = "text/javascript"
+                if (r == null && url.host == ASSET_HOST) return forbiddenLegacy()
                 return r
             }
 
@@ -899,10 +912,12 @@ class MainActivity : Activity(), SensorEventListener {
      * Images (album art, shortcut icons) cannot carry headers, but they are read-only GETs. Process icons are fetched
      * with the header, since whether one loads tells which programs run on the computer.
      */
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
     private fun fromPanel(req: WebResourceRequest): Boolean =
         req.requestHeaders.keys.any { it.equals(PANEL_HEADER, ignoreCase = true) } ||
             (req.method == "GET" && req.url.path in READ_ONLY_IMAGES)
 
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
     private fun proxy(req: WebResourceRequest): WebResourceResponse {
         val path = req.url.encodedPath!!.removePrefix("/agent")
         val query = req.url.encodedQuery?.let { "?$it" } ?: ""
@@ -1853,6 +1868,8 @@ class MainActivity : Activity(), SensorEventListener {
             "/agent/api/steam/cover", "/agent/api/wallpaper")
         private val PASSED_HEADERS = setOf("content-security-policy", "x-content-type-options")
         private val DOCUMENT_TYPES = setOf("text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml")
+        @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
         private fun FORBIDDEN() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", NO_STORE, java.io.ByteArrayInputStream(ByteArray(0)))
+        private fun forbiddenLegacy() = WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
     }
 }

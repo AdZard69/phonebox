@@ -264,8 +264,15 @@ class PhoneApps(context: Context, private val onChange: () -> Unit) {
                 // Copy under the lock so the response does not share a file with the next redraw.
                 synchronized(ICON_LOCK) { File(dir, "$pkg.png").takeIf { it.isFile }?.let { AtomicFile(it).readFully() } }
             } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
-            return if (png == null) WebResourceResponse("image/png", null, 204, "No Content", HEADERS, ByteArrayInputStream(ByteArray(0)))
-            else WebResourceResponse("image/png", null, 200, "OK", HEADERS, ByteArrayInputStream(png))
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) Api21.response(png)
+            else WebResourceResponse("image/png", null, ByteArrayInputStream(png ?: ByteArray(0)))
+        }
+
+        @androidx.annotation.RequiresApi(Build.VERSION_CODES.LOLLIPOP)
+        private object Api21 {
+            fun response(png: ByteArray?): WebResourceResponse =
+                if (png == null) WebResourceResponse("image/png", null, 204, "No Content", HEADERS, ByteArrayInputStream(ByteArray(0)))
+                else WebResourceResponse("image/png", null, 200, "OK", HEADERS, ByteArrayInputStream(png))
         }
 
         private companion object {
