@@ -155,6 +155,42 @@ const WEBKIT_PROPS = new Set([
   'justify-content',
 ]);
 
+/**
+ * Resolves env(...), clamp(a, b, c), max(a, b), and min(a, b) into Chromium 30 static values.
+ */
+export function resolveMathFunctions(value) {
+  let out = value.replace(/env\(\s*[^,)]+(?:,\s*([^)]+))?\s*\)/gi, (_, fb) => (fb ? fb.trim() : '0px'));
+  const fnRe = /\b(clamp|max|min)\(/i;
+  let guard = 0;
+  while (fnRe.test(out) && guard++ < 24) {
+    const m = fnRe.exec(out);
+    const fn = m[1].toLowerCase();
+    const open = m.index + m[0].length - 1;
+    let depth = 1;
+    let j = open + 1;
+    while (j < out.length && depth > 0) {
+      if (out[j] === '(') depth++;
+      else if (out[j] === ')') depth--;
+      j++;
+    }
+    if (depth !== 0) break;
+    const inner = out.slice(open + 1, j - 1);
+    const parts = splitTopLevel(inner, ',').map((s) => s.trim());
+    const a = parts[0] || '0px';
+    const b = parts[parts.length - 1] || a;
+    let rep = a;
+    if (fn === 'clamp' && parts.length >= 3) {
+      const ma = /^(-?\d*\.?\d+)px$/i.exec(a);
+      const mb = /^(-?\d*\.?\d+)px$/i.exec(b);
+      if (ma && mb) rep = `${Math.round((parseFloat(ma[1]) + parseFloat(mb[1])) / 2 * 10) / 10}px`;
+    } else if (!/px$/i.test(a) && /px$/i.test(b)) {
+      rep = b;
+    }
+    out = out.slice(0, m.index) + rep + out.slice(j);
+  }
+  return out;
+}
+
 export function transformCssForKitkat(css, rootVars) {
   const localVars = Object.assign(Object.create(null), rootVars, collectRootVars(css));
   const root = postcss.parse(css);
@@ -165,24 +201,50 @@ export function transformCssForKitkat(css, rootVars) {
     }
 
     const toInsertBefore = [];
+    let hasFlex = false;
+    let isGrid = false;
+    let isCol = false;
+    let isWrap = false;
+    let gapVal = null;
+
     rule.walkDecls((decl) => {
-      if (decl.prop.startsWith('--')) return;
+      if (decl.prop.startsWith('--')) {
+        decl.value = resolveMathFunctions(resolveCssVars(decl.value, localVars));
+        return;
+      }
 
       let val = resolveCssVars(decl.value, localVars);
       val = convertHexAlphaToRgba(val);
+      val = resolveMathFunctions(val);
 
-      if (decl.prop === 'border-radius' && /clamp\(|cqmin|cqw|cqh/i.test(val)) {
+      if (decl.prop === 'border-radius' && /cqmin|cqw|cqh/i.test(val)) {
         val = '14px';
-      } else if (decl.prop === 'padding' && /max\(|env\(/i.test(val)) {
-        val = '10px 14px 17px 14px';
+      } else if (/cqmin|cqw|cqh|cqi|cqb|cqmax/i.test(val)) {
+        val = val.replace(/-?\d*\.?\d+cq(?:min|max|w|h|i|b)/gi, '12px');
       } else if (val.includes('color-mix(')) {
         if (decl.prop === 'background' || decl.prop === 'background-color') val = 'rgba(255,255,255,0.08)';
         else if (decl.prop === 'border-color') val = 'rgba(255,255,255,0.2)';
+        else if (decl.prop === 'color') val = localVars['--text'] || '#eef2f6';
         else val = 'none';
       }
 
-      if (decl.prop === 'display' && val.trim() === 'flex') {
-        toInsertBefore.push({ anchor: decl, prop: 'display', value: '-webkit-flex' });
+      if (decl.prop === 'display') {
+        const d = val.trim();
+        if (d === 'flex') {
+          hasFlex = true;
+          toInsertBefore.push({ anchor: decl, prop: 'display', value: '-webkit-flex' });
+        } else if (d === 'inline-flex') {
+          hasFlex = true;
+          toInsertBefore.push({ anchor: decl, prop: 'display', value: '-webkit-inline-flex' });
+        } else if (d === 'grid') {
+          isGrid = true;
+        }
+      }
+      if (decl.prop === 'flex-direction' && val.trim().startsWith('column')) isCol = true;
+      if (decl.prop === 'flex-wrap' && val.trim() === 'wrap') isWrap = true;
+      if (decl.prop === 'gap') gapVal = val.trim();
+      if (decl.prop === 'margin-inline-start') {
+        toInsertBefore.push({ anchor: decl, prop: 'margin-left', value: val });
       }
       if (WEBKIT_PROPS.has(decl.prop)) {
         toInsertBefore.push({ anchor: decl, prop: `-webkit-${decl.prop}`, value: val });
@@ -192,6 +254,23 @@ export function transformCssForKitkat(css, rootVars) {
 
     for (const item of toInsertBefore) {
       item.anchor.cloneBefore({ prop: item.prop, value: item.value });
+    }
+
+    // Chromium 30 ignores `gap` on flex containers; emit `> * + *` margin fallback
+    if (hasFlex && !isGrid && !isWrap && gapVal && !/^0(px)?$/.test(gapVal)) {
+      const parts = gapVal.split(/\s+/);
+      const rowGap = parts[0];
+      const colGap = parts[1] || parts[0];
+      const gapProp = isCol ? 'margin-top' : 'margin-left';
+      const gapPx = isCol ? rowGap : colGap;
+      if (gapPx && !/var\(|calc\(/i.test(gapPx)) {
+        const childSelector = splitTopLevel(rule.selector, ',')
+          .map((s) => `${s.trim()} > * + *`)
+          .join(', ');
+        const gapRule = postcss.rule({ selector: childSelector });
+        gapRule.append({ prop: gapProp, value: gapPx });
+        rule.parent.insertAfter(rule, gapRule);
+      }
     }
   });
 

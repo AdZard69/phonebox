@@ -25,13 +25,16 @@ test('downlevelSelector expands :is() and multi-selector :not()', () => {
   assert.equal(downlevelSelector('body .w :is(button:not(.k-cover), select)'), 'body .w button:not(.k-cover), body .w select');
 });
 
-test('transformCssForKitkat adds -webkit- prefixes and resolves clamp/color-mix', () => {
+test('transformCssForKitkat adds -webkit- prefixes, resolves clamp/env, and adds flex gap fallback', () => {
   const vars = collectRootVars(':root { --bg: #06080b; --line: rgba(255,255,255,.08); }');
-  const out = transformCssForKitkat('.card { display: flex; background: var(--bg); border-radius: clamp(10px, 7cqmin, 20px); transform: scale(1); }', vars);
+  const out = transformCssForKitkat('.card { display: flex; flex-direction: column; gap: 8px; padding: max(10px, env(safe-area-inset-top)); background: var(--bg); border-radius: clamp(10px, 7cqmin, 20px); transform: scale(1); }', vars);
   assert.ok(out.includes('-webkit-flex'));
   assert.ok(out.includes('-webkit-transform: scale(1)'));
   assert.ok(out.includes('background: #06080b'));
-  assert.ok(out.includes('border-radius: 14px'));
+  assert.ok(out.includes('border-radius: 15px'));
+  assert.ok(out.includes('padding: 10px'));
+  assert.ok(out.includes('.card > * + *'));
+  assert.ok(out.includes('margin-top: 8px'));
 });
 
 test('buildKitkatCss converts all panel stylesheets and copies kitkat-grid.css', () => {
@@ -42,6 +45,8 @@ test('buildKitkatCss converts all panel stylesheets and copies kitkat-grid.css',
     const controls = fs.readFileSync(path.join(out, 'controls.css'), 'utf8');
     const appearance = fs.readFileSync(path.join(out, 'appearance.css'), 'utf8');
     assert.ok(!controls.includes('#ffffff08'));
+    assert.ok(!controls.includes('clamp('));
+    assert.ok(!style.includes('clamp('));
     assert.ok(!appearance.includes(':is('));
     assert.ok(style.includes('-webkit-flex'));
     assert.ok(fs.existsSync(path.join(out, 'kitkat-grid.css')));
