@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const shimsSource = fs.readFileSync(path.join(__dirname, '../runtime/kitkat-shims.js'), 'utf8');
+
+function runShims(extra = {}) {
+  const ctx = {
+    window: null,
+    document: {
+      createDocumentFragment: () => ({ appendChild() {} }),
+      createTextNode: (t) => ({ nodeType: 3, textContent: t }),
+      createEvent: () => ({ initCustomEvent() {} }),
+    },
+    CSS: { supports: () => false },
+    Element: function () {},
+    Document: function () {},
+    DocumentFragment: function () {},
+    NodeList: function () {},
+    DOMTokenList: function () {},
+    EventTarget: function () {},
+    Event: function () {},
+    addEventListener() {},
+    removeEventListener() {},
+    ...extra,
+  };
+  ctx.Element.prototype = {};
+  ctx.Document.prototype = {};
+  ctx.DocumentFragment.prototype = {};
+  ctx.NodeList.prototype = {};
+  ctx.DOMTokenList.prototype = { add() {}, remove() {}, toggle() {} };
+  ctx.EventTarget.prototype = { addEventListener() {}, removeEventListener() {} };
+  ctx.window = ctx;
+  vm.runInNewContext(shimsSource, ctx);
+  return ctx;
+}
+
+test('rewrites /agent/ URLs when __phoneboxAgentOrigin is set', () => {
+  const ctx = runShims();
+  assert.equal(ctx.__pbAgentUrl('/agent/api/state'), '/agent/api/state');
+  ctx.__phoneboxAgentOrigin = 'http://127.0.0.1:41234/abc';
+  assert.equal(ctx.__pbAgentUrl('/agent/api/state?x=1'), 'http://127.0.0.1:41234/abc/agent/api/state?x=1');
+  assert.equal(ctx.__pbAgentUrl('/assets/www/style.css'), '/assets/www/style.css');
+});
+
+test('wraps fetch to forward /agent/ requests through __phoneboxAgentOrigin', async () => {
+  let seenUrl = '';
+  const ctx = runShims({
+    fetch: async (url) => {
+      seenUrl = url;
+      return { ok: true };
+    },
+  });
+  ctx.__phoneboxAgentOrigin = 'http://127.0.0.1:50000/tok';
+  ctx.__pbInstallFetchProxy();
+  await ctx.fetch('/agent/api/procs/kill?pid=1', { method: 'POST' });
+  assert.equal(seenUrl, 'http://127.0.0.1:50000/tok/agent/api/procs/kill?pid=1');
+});
+
+test('computes percentage absolute bounds when CSS grid is unsupported', () => {
+  const ctx = runShims();
+  const el = { style: {} };
+  const applied = ctx.__pbPlaceGridCell(el, 3, 2, 6, 4, 12, 6);
+  assert.equal(applied, true);
+  assert.equal(el.style.position, 'absolute');
+  assert.equal(el.style.left, '25%');
+  assert.equal(el.style.width, '50%');
+});

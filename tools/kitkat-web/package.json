@@ -1,0 +1,20 @@
+{
+  "name": "phonebox-kitkat-web",
+  "private": true,
+  "type": "module",
+  "description": "Builds Chromium 30/33-compatible web assets for the Android 4.4 KitKat flavor.",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@babel/core": "^7.26.0",
+    "@babel/preset-env": "^7.26.0",
+    "core-js": "^3.39.0",
+    "esbuild": "^0.24.2",
+    "postcss": "^8.4.49",
+    "postcss-custom-properties": "^14.0.4",
+    "url-search-params-polyfill": "^8.2.5",
+    "whatwg-fetch": "^3.6.20"
+  }
+}
