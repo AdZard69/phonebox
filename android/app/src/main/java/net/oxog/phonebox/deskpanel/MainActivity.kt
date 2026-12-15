@@ -599,55 +599,10 @@ class MainActivity : Activity(), SensorEventListener {
                 return true
             }
         }
-        panel.webViewClient = object : WebViewClient() {
-            @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                val url = request.url
-                if (url.host == ASSET_HOST && url.path?.startsWith("/agent/") == true)
-                    return if (fromPanel(request)) proxy(request) else FORBIDDEN()
-                // Require the panel header so sandboxed frames cannot probe installed apps through image loads.
-                if (url.host == ASSET_HOST && url.path?.startsWith("/phoneicons/") == true &&
-                    (request.method != "GET" || !fromPanel(request))) return FORBIDDEN()
-                val r = assetLoader.shouldInterceptRequest(url)
-                // the panel is made of ES modules, which need a JavaScript MIME type
-                if (r != null && url.path?.endsWith(".js") == true) r.mimeType = "text/javascript"
-                // A panel page only as the app's own page, never inside a frame: a widget's page (allow-same-origin)
-                // could otherwise open a copy of the panel in a frame of its own, which the asset loader answers
-                // without the network, and that copy would run in the panel's origin.
-                if (r != null && !request.isForMainFrame && r.mimeType in DOCUMENT_TYPES) return FORBIDDEN()
-                // The panel's own host never goes to the network: over plain http someone on the network could answer
-                // it, and such a page would run in the panel's origin (with the bridge key).
-                if (r == null && url.host == ASSET_HOST) return FORBIDDEN()
-                return r
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun shouldInterceptRequest(view: WebView, urlString: String): WebResourceResponse? {
-                val url = Uri.parse(urlString)
-                if (url.host == ASSET_HOST && url.path?.startsWith("/agent/") == true) return forbiddenLegacy()
-                val r = assetLoader.shouldInterceptRequest(url)
-                if (r != null && url.path?.endsWith(".js") == true) r.mimeType = "text/javascript"
-                if (r == null && url.host == ASSET_HOST) return forbiddenLegacy()
-                return r
-            }
-
-            // Old WebView without document-start scripts: hand the bridge key to the main frame only (evaluateJavascript
-            // never runs in iframes), and only when it shows the panel. Bridge calls before it arrives get nothing.
-            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) = giveKey(view, url)
-            override fun onPageFinished(view: WebView, url: String?) {
-                if (storageMove != 0) moveStorageStep(view, url) else {
-                    giveKey(view, url)
-                    notifySystemTheme(view) // without document-start scripts the first question came before the key
-                }
-            }
-
-            // The renderer process is gone (crashed or killed for memory): this WebView cannot be used again, and
-            // returning false would let Android kill the app with it. Replace the view and load the panel again.
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                Log.w("PhoneBox", "panel renderer gone: rebuilding the WebView")
-                recoverPanelWebView(view)
-                return true
-            }
+        panel.webViewClient = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> Api26WebViewClient()
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP -> Api21WebViewClient()
+            else -> Api19WebViewClient()
         }
         if (documentStartKey)
             WebViewCompat.addDocumentStartJavaScript(panel, panelBootstrap(), setOf(PANEL_ORIGIN))
@@ -663,14 +618,7 @@ class MainActivity : Activity(), SensorEventListener {
         // page load), so a frozen panel that nobody touches stays frozen until someone does. Older Android has no such callback:
         // the panel then runs no plugin (Bridge.pluginRecovery).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            panel.setWebViewRenderProcessClient(object : android.webkit.WebViewRenderProcessClient() {
-                override fun onRenderProcessUnresponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {
-                    Log.w("PhoneBox", "panel renderer unresponsive: ending it")
-                    renderer?.terminate()
-                }
-
-                override fun onRenderProcessResponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {}
-            })
+            Api29.attachRenderProcessClient(panel)
         }
         panel.addJavascriptInterface(Bridge(), "Android")
         // Lets you debug the panel from the computer via chrome://inspect.
@@ -921,6 +869,76 @@ class MainActivity : Activity(), SensorEventListener {
      * Images (album art, shortcut icons) cannot carry headers, but they are read-only GETs. Process icons are fetched
      * with the header, since whether one loads tells which programs run on the computer.
      */
+    private open inner class Api19WebViewClient : WebViewClient() {
+        @Deprecated("Deprecated in Java")
+        override fun shouldInterceptRequest(view: WebView, urlString: String): WebResourceResponse? {
+            val url = Uri.parse(urlString)
+            if (url.host == ASSET_HOST && url.path?.startsWith("/agent/") == true) return forbiddenLegacy()
+            val r = assetLoader.shouldInterceptRequest(url)
+            if (r != null && url.path?.endsWith(".js") == true) r.mimeType = "text/javascript"
+            if (r == null && url.host == ASSET_HOST) return forbiddenLegacy()
+            return r
+        }
+
+        // Old WebView without document-start scripts: hand the bridge key to the main frame only (evaluateJavascript
+        // never runs in iframes), and only when it shows the panel. Bridge calls before it arrives get nothing.
+        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) = giveKey(view, url)
+        override fun onPageFinished(view: WebView, url: String?) {
+            if (storageMove != 0) moveStorageStep(view, url) else {
+                giveKey(view, url)
+                notifySystemTheme(view) // without document-start scripts the first question came before the key
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
+    private open inner class Api21WebViewClient : Api19WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            val url = request.url
+            if (url.host == ASSET_HOST && url.path?.startsWith("/agent/") == true)
+                return if (fromPanel(request)) proxy(request) else FORBIDDEN()
+            // Require the panel header so sandboxed frames cannot probe installed apps through image loads.
+            if (url.host == ASSET_HOST && url.path?.startsWith("/phoneicons/") == true &&
+                (request.method != "GET" || !fromPanel(request))) return FORBIDDEN()
+            val r = assetLoader.shouldInterceptRequest(url)
+            // the panel is made of ES modules, which need a JavaScript MIME type
+            if (r != null && url.path?.endsWith(".js") == true) r.mimeType = "text/javascript"
+            // A panel page only as the app's own page, never inside a frame: a widget's page (allow-same-origin)
+            // could otherwise open a copy of the panel in a frame of its own, which the asset loader answers
+            // without the network, and that copy would run in the panel's origin.
+            if (r != null && !request.isForMainFrame && r.mimeType in DOCUMENT_TYPES) return FORBIDDEN()
+            // The panel's own host never goes to the network: over plain http someone on the network could answer
+            // it, and such a page would run in the panel's origin (with the bridge key).
+            if (r == null && url.host == ASSET_HOST) return FORBIDDEN()
+            return r
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private inner class Api26WebViewClient : Api21WebViewClient() {
+        // The renderer process is gone (crashed or killed for memory): this WebView cannot be used again, and
+        // returning false would let Android kill the app with it. Replace the view and load the panel again.
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            Log.w("PhoneBox", "panel renderer gone: rebuilding the WebView")
+            recoverPanelWebView(view)
+            return true
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private object Api29 {
+        fun attachRenderProcessClient(panel: WebView) {
+            panel.setWebViewRenderProcessClient(object : android.webkit.WebViewRenderProcessClient() {
+                override fun onRenderProcessUnresponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {
+                    Log.w("PhoneBox", "panel renderer unresponsive: ending it")
+                    renderer?.terminate()
+                }
+
+                override fun onRenderProcessResponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {}
+            })
+        }
+    }
+
     @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
     private fun fromPanel(req: WebResourceRequest): Boolean =
         req.requestHeaders.keys.any { it.equals(PANEL_HEADER, ignoreCase = true) } ||
