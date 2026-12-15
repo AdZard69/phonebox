@@ -925,6 +925,22 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
+    private object Api26 {
+        fun vibrateOneShot(v: Vibrator, ms: Long) {
+            v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+
+        fun vibrateWaveform(v: Vibrator, timings: LongArray, percent: Int) {
+            val effect = if (percent > 0 && v.hasAmplitudeControl()) {
+                val amplitude = (percent * 255 + 50) / 100
+                val levels = IntArray(timings.size) { i -> if (i % 2 == 0) 0 else amplitude }
+                VibrationEffect.createWaveform(timings, levels, -1)
+            } else VibrationEffect.createWaveform(timings, -1)
+            v.vibrate(effect)
+        }
+    }
+
     @RequiresApi(Build.VERSION_CODES.Q)
     private object Api29 {
         fun attachRenderProcessClient(panel: WebView) {
@@ -976,16 +992,23 @@ class MainActivity : Activity(), SensorEventListener {
     @Suppress("DEPRECATION")
     private fun hideSystemUi() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.systemBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
+            Api30.hideSystemUi(window)
         } else {
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                 View.SYSTEM_UI_FLAG_FULLSCREEN
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private object Api30 {
+        fun hideSystemUi(window: android.view.Window) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.systemBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
         }
     }
 
@@ -1460,7 +1483,7 @@ class MainActivity : Activity(), SensorEventListener {
             if (!ok(key)) return
             val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator? ?: return
             if (!v.hasVibrator()) return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) v.vibrate(VibrationEffect.createOneShot(14, VibrationEffect.DEFAULT_AMPLITUDE))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Api26.vibrateOneShot(v, 14)
             else @Suppress("DEPRECATION") v.vibrate(14)
         }
 
@@ -1481,14 +1504,8 @@ class MainActivity : Activity(), SensorEventListener {
             val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator? ?: return
             val timings = pattern.split(',').mapNotNull { it.trim().toLongOrNull() }.toLongArray()
             if (!v.hasVibrator() || timings.isEmpty()) return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val effect = if (percent > 0 && v.hasAmplitudeControl()) {
-                    val amplitude = (percent * 255 + 50) / 100
-                    val levels = IntArray(timings.size) { i -> if (i % 2 == 0) 0 else amplitude }
-                    VibrationEffect.createWaveform(timings, levels, -1)
-                } else VibrationEffect.createWaveform(timings, -1)
-                v.vibrate(effect)
-            } else @Suppress("DEPRECATION") v.vibrate(timings, -1)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Api26.vibrateWaveform(v, timings, percent)
+            else @Suppress("DEPRECATION") v.vibrate(timings, -1)
         }
 
         /** The graphics mode and whether safe graphics are on now, as JSON: {"mode":"auto","safe":false,"tripped":false}. */
