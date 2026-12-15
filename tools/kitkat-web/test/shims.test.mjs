@@ -78,7 +78,7 @@ test('computes percentage absolute bounds when CSS grid is unsupported', () => {
   assert.equal(el.style.width, '50%');
 });
 
-test('provides AbortController, queueMicrotask, isConnected, and scrollTo shims', async () => {
+test('provides AbortController, performance.now, isConnected, and scrollTo shims', async () => {
   const ctx = runShims();
   const ctl = new ctx.AbortController();
   let aborted = false;
@@ -87,10 +87,7 @@ test('provides AbortController, queueMicrotask, isConnected, and scrollTo shims'
   assert.equal(ctl.signal.aborted, true);
   assert.equal(aborted, true);
 
-  let microRan = false;
-  ctx.queueMicrotask(() => { microRan = true; });
-  await new Promise((r) => setTimeout(r, 10));
-  assert.equal(microRan, true);
+  assert.equal(typeof ctx.performance.now(), 'number');
 
   const el = { scrollLeft: 10, scrollTop: 0 };
   ctx.Element.prototype.scrollTo.call(el, { left: 100, top: 20 });

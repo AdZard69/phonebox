@@ -180,12 +180,11 @@
     };
   }
 
-  // 10. queueMicrotask (Chromium 71)
-  if (typeof root.queueMicrotask !== 'function') {
-    root.queueMicrotask = function (fn) {
-      if (typeof root.Promise === 'function') root.Promise.resolve().then(fn);
-      else root.setTimeout(fn, 0);
-    };
+  // 10. performance.now fallback (queueMicrotask is provided by core-js in polyfills-kitkat.js)
+  if (!root.performance) root.performance = {};
+  if (typeof root.performance.now !== 'function') {
+    var perfStart = Date.now();
+    root.performance.now = function () { return Date.now() - perfStart; };
   }
 
   // 11. AbortController / AbortSignal (Chromium 66)

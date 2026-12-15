@@ -29,10 +29,14 @@ export function transpileToChrome30(code, filename) {
     babelrc: false,
     configFile: false,
     compact: true,
+    assumptions: {
+      setSpreadProperties: true,
+    },
     presets: [
       ['@babel/preset-env', {
         targets: { chrome: '30' },
         modules: false,
+        loose: true,
       }],
     ],
   });
