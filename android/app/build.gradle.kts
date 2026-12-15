@@ -76,6 +76,27 @@ android {
     }
 }
 
+val buildKitkatWeb by tasks.registering(Exec::class) {
+    val scriptDir = rootProject.file("../tools/kitkat-web")
+    workingDir = scriptDir
+    commandLine("node", "build.mjs")
+    inputs.dir(file("src/main/assets/www"))
+    inputs.dir(file("${scriptDir.path}/runtime"))
+    inputs.file(file("${scriptDir.path}/build.mjs"))
+    inputs.file(file("${scriptDir.path}/js-compat.mjs"))
+    inputs.file(file("${scriptDir.path}/css-compat.mjs"))
+    inputs.file(file("${scriptDir.path}/html-compat.mjs"))
+    outputs.dir(file("src/kitkat/assets/www"))
+}
+
+afterEvaluate {
+    tasks.matching {
+        it.name == "preKitkatDebugBuild" || it.name == "preKitkatReleaseBuild"
+    }.configureEach {
+        dependsOn(buildKitkatWeb)
+    }
+}
+
 dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     androidTestImplementation("androidx.test:runner:1.6.2")
