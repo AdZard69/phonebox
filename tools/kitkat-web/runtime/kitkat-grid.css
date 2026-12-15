@@ -1,0 +1,95 @@
+/* Chromium 30/33 (Android 4.4 KitKat) layout and CSS Grid fallbacks */
+.pb-no-grid #pager {
+  display: -webkit-flex;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.pb-no-grid .page {
+  -webkit-flex: 0 0 100vw;
+  flex: 0 0 100vw;
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+  padding: 10px 14px 17px 14px;
+  box-sizing: border-box;
+}
+
+.pb-no-grid .grid,
+.pb-no-grid .ov-map {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.pb-no-grid .grid > .w {
+  box-sizing: border-box;
+  margin: 0;
+  border-radius: 14px;
+}
+
+.pb-no-grid .grid > .w.card {
+  border-width: 1px;
+  border-style: solid;
+}
+
+.pb-no-grid .ov-map > span {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  text-align: center;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 4px;
+  font-size: 11px;
+  overflow: hidden;
+}
+
+.pb-no-grid .empty {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  text-align: center;
+}
+
+.pb-no-grid #ovGrid {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  overflow-y: auto;
+}
+
+.pb-no-grid #ovGrid > .ov-tile {
+  width: 48%;
+  height: 160px;
+  margin: 1%;
+  box-sizing: border-box;
+}
+
+.pb-no-grid .deck-actions,
+.pb-no-grid .disks,
+.pb-no-grid .radio-grid {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+}
+
+.pb-no-grid .deck-actions > *,
+.pb-no-grid .disks > * {
+  min-width: 84px;
+  -webkit-flex: 1 1 94px;
+  flex: 1 1 94px;
+  margin: 3px;
+}
