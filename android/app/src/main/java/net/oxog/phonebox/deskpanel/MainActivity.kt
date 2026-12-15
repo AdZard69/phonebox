@@ -109,6 +109,7 @@ class MainActivity : Activity(), SensorEventListener {
     private val haVoiceTts by haVoiceTtsLazy
     private lateinit var link: AgentLink
     private lateinit var stream: AgentStream
+    private var kitkatProxy: KitkatAgentProxy? = null
     private val haVoiceRequestGate = Any()
     private val haVoiceRequests = mutableMapOf<Int, Future<*>>()
     private val haVoiceExecutor = Executors.newCachedThreadPool { r ->
@@ -530,6 +531,14 @@ class MainActivity : Activity(), SensorEventListener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         decideGraphics() // before the WebView is made: it is drawn in software from its first frame
         link = AgentLink(this) { standbyHandler.post { updateStandbyMode() } }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            kitkatProxy = KitkatAgentProxy(PANEL_ORIGIN, READ_ONLY_IMAGES, PASSED_HEADERS) { method, pathAndQuery, timeoutMs, body, contentType ->
+                val r = if (body != null) link.request(method, pathAndQuery, body, contentType, timeoutMs)
+                else link.request(method, pathAndQuery, timeoutMs)
+                if (r.code < 400) markHostAnswer()
+                r
+            }
+        }
         // once per process, not per activity, on a thread of its own: this activity's executor may be shut down before it runs
         if (lastRunLogged.compareAndSet(false, true)) Thread({ logLastRun() }, "fd-last-run").apply { isDaemon = true }.start()
         fdChecks.scheduleWithFixedDelay({ checkFds() }, 1, 1, TimeUnit.MINUTES)
@@ -551,7 +560,7 @@ class MainActivity : Activity(), SensorEventListener {
         setContentView(web)
         updateStandbyMode()
 
-        if (panelPreferences.getBoolean(STORAGE_MOVED, false)) loadPanel() else moveStorage()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP || panelPreferences.getBoolean(STORAGE_MOVED, false)) loadPanel() else moveStorage()
         hideSystemUi()
         if (savedInstanceState == null) standbyNoteAgentWake(intent)   // not again after a configuration change
         handlePairingLink(intent)
@@ -1173,6 +1182,8 @@ class MainActivity : Activity(), SensorEventListener {
         sensors?.unregisterListener(this)
         sensorHandler.removeCallbacks(lightFlush)
         stream.stop()
+        kitkatProxy?.close()
+        kitkatProxy = null
         link.trackpadSocket.close()
         link.close()
         if (hasWeb) {
@@ -1252,7 +1263,8 @@ class MainActivity : Activity(), SensorEventListener {
         val safeClass = if (safeGraphics) "(function(){" +
             "var f=function(){var e=document.documentElement;if(e)e.classList.add('safe-gfx');return !!e;};" +
             "if(!f())new MutationObserver(function(m,o){if(f())o.disconnect();}).observe(document,{childList:true});})();" else ""
-        return "if(window.top===window){window.__phoneboxKey='$bridgeKey';window.__phoneboxLanguages=$languages;$safeClass}"
+        val agentOrigin = kitkatProxy?.let { "window.__phoneboxAgentOrigin='${it.baseUrl}';" } ?: ""
+        return "if(window.top===window){window.__phoneboxKey='$bridgeKey';window.__phoneboxLanguages=$languages;$agentOrigin$safeClass}"
     }
 
     private fun loadPanel() = web.loadUrl("$PANEL_ORIGIN/assets/www/index.html")
@@ -1856,8 +1868,8 @@ class MainActivity : Activity(), SensorEventListener {
         private const val STORAGE_MOVE_FAILED = "storage-move-to-http-failed"
         private const val MOVED_KEYS = "phonebox-storage-move-done"
         private val NO_STORE = mapOf("Cache-Control" to "no-store")
-        private const val PANEL_HEADER = "X-PhoneBox-Panel"
-        private const val TIMEOUT_HEADER = "X-PhoneBox-Timeout"
+        internal const val PANEL_HEADER = "X-PhoneBox-Panel"
+        internal const val TIMEOUT_HEADER = "X-PhoneBox-Timeout"
         /** Per process, so a recreated activity neither logs the same marks again nor eats the saved count (#1035). */
         private val fdWatch = FdCensus.Watch.forSdk(Build.VERSION.SDK_INT)
         private val lastRunLogged = java.util.concurrent.atomic.AtomicBoolean(false)
