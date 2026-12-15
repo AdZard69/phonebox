@@ -5,10 +5,13 @@
   var doc = root.document;
   if (!doc) return;
 
-  // 1. CSS.supports stub (Chromium 28+ has CSS.supports, but guard defensively)
+  // 1. CSS.supports stub + pb-no-grid marker class for CSS Grid fallback rules
   if (!root.CSS) root.CSS = {};
   if (typeof root.CSS.supports !== 'function') {
     root.CSS.supports = function () { return false; };
+  }
+  if (!root.CSS.supports('display', 'grid') && doc.documentElement && doc.documentElement.classList) {
+    doc.documentElement.classList.add('pb-no-grid');
   }
 
   // 2. NodeList.prototype.forEach (Chromium 51)
@@ -16,7 +19,15 @@
     root.NodeList.prototype.forEach = Array.prototype.forEach;
   }
 
-  // 3. Element.prototype.matches / closest (Chromium 34 / 41)
+  // 3. Node.prototype.isConnected (Chromium 51)
+  if (root.Node && root.Node.prototype && !('isConnected' in root.Node.prototype)) {
+    Object.defineProperty(root.Node.prototype, 'isConnected', {
+      get: function () { return !!(doc.contains && doc.contains(this)); },
+      configurable: true,
+    });
+  }
+
+  // 4. Element.prototype.matches / closest (Chromium 34 / 41)
   var ep = root.Element && root.Element.prototype;
   if (ep && !ep.matches) {
     ep.matches = ep.webkitMatchesSelector || ep.msMatchesSelector || function () { return false; };
@@ -32,7 +43,7 @@
     };
   }
 
-  // 4. ChildNode / ParentNode helpers: append, prepend, remove, replaceWith, replaceChildren (Chromium 54-86)
+  // 5. ChildNode / ParentNode helpers: append, prepend, remove, replaceWith, replaceChildren (Chromium 54-86)
   function toFragment(nodes) {
     var frag = doc.createDocumentFragment();
     for (var i = 0; i < nodes.length; i++) {
@@ -80,7 +91,31 @@
     };
   }
 
-  // 5. DOMTokenList.prototype.toggle(token, force) & multi-arg add/remove (Chromium 24-40 quirks)
+  // 6. Element.prototype.scrollTo / scrollBy (Chromium 61)
+  if (ep && typeof ep.scrollTo !== 'function') {
+    ep.scrollTo = function (xOrOpts, y) {
+      if (xOrOpts && typeof xOrOpts === 'object') {
+        if (typeof xOrOpts.left === 'number') this.scrollLeft = xOrOpts.left;
+        if (typeof xOrOpts.top === 'number') this.scrollTop = xOrOpts.top;
+      } else {
+        if (typeof xOrOpts === 'number') this.scrollLeft = xOrOpts;
+        if (typeof y === 'number') this.scrollTop = y;
+      }
+    };
+  }
+  if (ep && typeof ep.scrollBy !== 'function') {
+    ep.scrollBy = function (xOrOpts, y) {
+      if (xOrOpts && typeof xOrOpts === 'object') {
+        if (typeof xOrOpts.left === 'number') this.scrollLeft += xOrOpts.left;
+        if (typeof xOrOpts.top === 'number') this.scrollTop += xOrOpts.top;
+      } else {
+        if (typeof xOrOpts === 'number') this.scrollLeft += xOrOpts;
+        if (typeof y === 'number') this.scrollTop += y;
+      }
+    };
+  }
+
+  // 7. DOMTokenList.prototype.toggle(token, force) & multi-arg add/remove (Chromium 24-40 quirks)
   var dtl = root.DOMTokenList && root.DOMTokenList.prototype;
   if (dtl) {
     var origAdd = dtl.add;
@@ -100,7 +135,7 @@
     };
   }
 
-  // 6. CustomEvent constructor (Chromium 30 needs polyfill if CustomEvent is non-constructible)
+  // 8. CustomEvent constructor (Chromium 30)
   try {
     new root.CustomEvent('pb-test');
   } catch (_) {
@@ -114,7 +149,7 @@
     root.CustomEvent = CustomEvt;
   }
 
-  // 7. addEventListener { once, passive } options normalization for older WebViews
+  // 9. addEventListener { once, passive } options normalization
   var et = root.EventTarget && root.EventTarget.prototype;
   var passiveSupported = false;
   try {
@@ -145,7 +180,79 @@
     };
   }
 
-  // 8. API 19 loopback proxy URL rewriter for fetch() and <img src="/agent/...">
+  // 10. queueMicrotask (Chromium 71)
+  if (typeof root.queueMicrotask !== 'function') {
+    root.queueMicrotask = function (fn) {
+      if (typeof root.Promise === 'function') root.Promise.resolve().then(fn);
+      else root.setTimeout(fn, 0);
+    };
+  }
+
+  // 11. AbortController / AbortSignal (Chromium 66)
+  if (typeof root.AbortController !== 'function') {
+    root.AbortController = function () {
+      var listeners = [];
+      var signal = {
+        aborted: false,
+        onabort: null,
+        addEventListener: function (type, fn) {
+          if (type === 'abort' && typeof fn === 'function') listeners.push(fn);
+        },
+        removeEventListener: function (type, fn) {
+          if (type !== 'abort') return;
+          listeners = listeners.filter(function (f) { return f !== fn; });
+        },
+      };
+      this.signal = signal;
+      this.abort = function () {
+        if (signal.aborted) return;
+        signal.aborted = true;
+        var evt = { type: 'abort', target: signal };
+        if (typeof signal.onabort === 'function') signal.onabort(evt);
+        for (var i = 0; i < listeners.length; i++) listeners[i].call(signal, evt);
+      };
+    };
+  }
+
+  // 12. ResizeObserver fallback (Chromium 64) — triggers on window resize while observed
+  if (typeof root.ResizeObserver !== 'function') {
+    root.ResizeObserver = function (cb) {
+      var targets = [];
+      var timer = null;
+      var notify = function () {
+        if (!targets.length) return;
+        var entries = [];
+        for (var i = 0; i < targets.length; i++) {
+          var t = targets[i];
+          var r = t.getBoundingClientRect ? t.getBoundingClientRect() : { width: 0, height: 0 };
+          entries.push({ target: t, contentRect: r });
+        }
+        cb(entries, self);
+      };
+      var onResize = function () {
+        clearTimeout(timer);
+        timer = setTimeout(notify, 60);
+      };
+      var self = this;
+      this.observe = function (el) {
+        if (targets.indexOf(el) < 0) targets.push(el);
+        if (targets.length === 1 && root.addEventListener) root.addEventListener('resize', onResize);
+        setTimeout(notify, 0);
+      };
+      this.unobserve = function (el) {
+        var idx = targets.indexOf(el);
+        if (idx >= 0) targets.splice(idx, 1);
+        if (!targets.length && root.removeEventListener) root.removeEventListener('resize', onResize);
+      };
+      this.disconnect = function () {
+        targets = [];
+        clearTimeout(timer);
+        if (root.removeEventListener) root.removeEventListener('resize', onResize);
+      };
+    };
+  }
+
+  // 13. API 19 loopback proxy URL rewriter for fetch() and <img src="/agent/...">
   root.__pbAgentUrl = function (url) {
     var s = String(url || '');
     var origin = root.__phoneboxAgentOrigin;
@@ -186,7 +293,7 @@
     root.fetch = wrappedFetch;
   };
 
-  // 9. CSS Grid fallback helper for Chromium 30/33 (places grid children via absolute % coordinates)
+  // 14. CSS Grid fallback helper for Chromium 30/33 (places grid children via absolute % coordinates)
   root.__pbPlaceGridCell = function (el, x, y, w, h, cols, rows) {
     if (root.CSS && root.CSS.supports && root.CSS.supports('display', 'grid')) return false;
     el.style.position = 'absolute';

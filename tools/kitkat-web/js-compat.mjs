@@ -1,0 +1,94 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import esbuild from 'esbuild';
+import babel from '@babel/core';
+
+/**
+ * Patches main.js in-memory during bundling so CSS Grid placements also call
+ * window.__pbPlaceGridCell(...) when CSS Grid is unsupported (Chromium 30/33).
+ */
+export function patchMainJsForKitkat(source) {
+  let out = source.replace(
+    /box\.style\.gridArea\s*=\s*`\$\{at\.y \+ 1\} \/ \$\{at\.x \+ 1\} \/ span \$\{at\.h\} \/ span \$\{at\.w\}`;/,
+    "$&\n      if (window.__pbPlaceGridCell) window.__pbPlaceGridCell(box, at.x, at.y, at.w, at.h, layout.cols, layout.rows);",
+  );
+  out = out.replace(
+    /b\.style\.gridArea\s*=\s*`\$\{at\.y \+ 1\} \/ \$\{at\.x \+ 1\} \/ span \$\{at\.h\} \/ span \$\{at\.w\}`;/,
+    "$&\n      if (window.__pbPlaceGridCell) window.__pbPlaceGridCell(b, at.x, at.y, at.w, at.h, g.cols, g.rows);",
+  );
+  return out;
+}
+
+/**
+ * Transpiles JS source down to Chromium 30 / ES5 syntax.
+ */
+export function transpileToChrome30(code, filename) {
+  const res = babel.transformSync(code, {
+    filename,
+    sourceType: 'script',
+    babelrc: false,
+    configFile: false,
+    compact: true,
+    presets: [
+      ['@babel/preset-env', {
+        targets: { chrome: '30' },
+        modules: false,
+      }],
+    ],
+  });
+  return res.code;
+}
+
+export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
+  fs.mkdirSync(outDir, { recursive: true });
+
+  // 1. Copy ES5 DOM shims directly
+  fs.copyFileSync(path.join(runtimeDir, 'kitkat-shims.js'), path.join(outDir, 'kitkat-shims.js'));
+
+  // 2. Bundle polyfills (core-js, regenerator-runtime, whatwg-fetch, URLSearchParams)
+  const polyRes = await esbuild.build({
+    entryPoints: [path.join(runtimeDir, 'polyfills.js')],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    target: ['es5'],
+    minify: true,
+  });
+  fs.writeFileSync(path.join(outDir, 'polyfills-kitkat.js'), polyRes.outputFiles[0].text, 'utf8');
+
+  // 3. Bundle ES-module graph starting at main.js, then Babel-transpile to Chrome 30
+  const mainEntry = path.resolve(wwwSrcDir, 'main.js');
+  const mainBundleRes = await esbuild.build({
+    entryPoints: [mainEntry],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    target: ['es2018'],
+    plugins: [{
+      name: 'kitkat-main-patch',
+      setup(build) {
+        build.onLoad({ filter: /[\\/]main\.js$/ }, async (args) => {
+          if (path.resolve(args.path) !== mainEntry) return null;
+          const raw = await fs.promises.readFile(args.path, 'utf8');
+          return { contents: patchMainJsForKitkat(raw), loader: 'js' };
+        });
+      },
+    }],
+  });
+  const mainEs5 = transpileToChrome30(mainBundleRes.outputFiles[0].text, 'main.bundle.js');
+  fs.writeFileSync(path.join(outDir, 'main.bundle.js'), mainEs5, 'utf8');
+
+  // 4. Transpile standalone classic scripts (compat.js, i18n.js, icons.js, locale-*.js)
+  const entries = fs.readdirSync(wwwSrcDir);
+  for (const name of entries) {
+    if (!name.endsWith('.js')) continue;
+    if (name === 'main.js' || name === 'grid.js' || name === 'registry.js' ||
+        name === 'appearance.js' || name === 'battery-reminder.js' || name === 'browser.js' ||
+        name === 'theme-depth.js' || name === 'tones.js' || name === 'cq-units.js') {
+      continue;
+    }
+    const raw = fs.readFileSync(path.join(wwwSrcDir, name), 'utf8');
+    const transpiled = transpileToChrome30(raw, name);
+    fs.writeFileSync(path.join(outDir, name), transpiled, 'utf8');
+  }
+}

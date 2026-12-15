@@ -12,11 +12,14 @@ function runShims(extra = {}) {
   const ctx = {
     window: null,
     document: {
+      documentElement: { classList: { add() {} } },
+      contains: () => true,
       createDocumentFragment: () => ({ appendChild() {} }),
       createTextNode: (t) => ({ nodeType: 3, textContent: t }),
       createEvent: () => ({ initCustomEvent() {} }),
     },
     CSS: { supports: () => false },
+    Node: function () {},
     Element: function () {},
     Document: function () {},
     DocumentFragment: function () {},
@@ -24,10 +27,14 @@ function runShims(extra = {}) {
     DOMTokenList: function () {},
     EventTarget: function () {},
     Event: function () {},
+    Promise,
+    setTimeout,
+    clearTimeout,
     addEventListener() {},
     removeEventListener() {},
     ...extra,
   };
+  ctx.Node.prototype = {};
   ctx.Element.prototype = {};
   ctx.Document.prototype = {};
   ctx.DocumentFragment.prototype = {};
@@ -69,4 +76,25 @@ test('computes percentage absolute bounds when CSS grid is unsupported', () => {
   assert.equal(el.style.position, 'absolute');
   assert.equal(el.style.left, '25%');
   assert.equal(el.style.width, '50%');
+});
+
+test('provides AbortController, queueMicrotask, isConnected, and scrollTo shims', async () => {
+  const ctx = runShims();
+  const ctl = new ctx.AbortController();
+  let aborted = false;
+  ctl.signal.addEventListener('abort', () => { aborted = true; });
+  ctl.abort();
+  assert.equal(ctl.signal.aborted, true);
+  assert.equal(aborted, true);
+
+  let microRan = false;
+  ctx.queueMicrotask(() => { microRan = true; });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(microRan, true);
+
+  const el = { scrollLeft: 10, scrollTop: 0 };
+  ctx.Element.prototype.scrollTo.call(el, { left: 100, top: 20 });
+  assert.equal(el.scrollLeft, 100);
+  ctx.Element.prototype.scrollBy.call(el, { left: 25 });
+  assert.equal(el.scrollLeft, 125);
 });
