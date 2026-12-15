@@ -15,11 +15,23 @@ android {
 
     defaultConfig {
         applicationId = "net.oxog.phonebox.deskpanel"
-        minSdk = 19 // Android 4.4 KitKat port (upstream was 21)
+        minSdk = 19
         targetSdk = 35
         versionCode = 80
         versionName = "0.11.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    flavorDimensions += "compat"
+    productFlavors {
+        create("modern") {
+            dimension = "compat"
+            minSdk = 21
+        }
+        create("kitkat") {
+            dimension = "compat"
+            minSdk = 19
+        }
     }
 
     signingConfigs {
