@@ -16,6 +16,10 @@ export function patchMainJsForKitkat(source) {
     /b\.style\.gridArea\s*=\s*`\$\{at\.y \+ 1\} \/ \$\{at\.x \+ 1\} \/ span \$\{at\.h\} \/ span \$\{at\.w\}`;/,
     "$&\n      if (window.__pbPlaceGridCell) window.__pbPlaceGridCell(b, at.x, at.y, at.w, at.h, g.cols, g.rows);",
   );
+  out = out.replace(
+    /s\.dataset\.icon\s*=\s*name;/,
+    "s.setAttribute('data-icon', name);",
+  );
   return out;
 }
 

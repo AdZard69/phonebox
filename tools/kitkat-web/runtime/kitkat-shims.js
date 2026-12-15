@@ -135,6 +135,64 @@
     };
   }
 
+  // 7b. SVGElement.prototype.classList (Chrome 46) & SVGElement.prototype.dataset (Chrome 55)
+  var svgProto = root.SVGElement && root.SVGElement.prototype;
+  if (svgProto && !('classList' in svgProto)) {
+    Object.defineProperty(svgProto, 'classList', {
+      get: function () {
+        var el = this;
+        var getList = function () {
+          var raw = el.getAttribute ? (el.getAttribute('class') || '') : '';
+          return raw ? raw.trim().split(/\s+/) : [];
+        };
+        var setList = function (arr) {
+          if (el.setAttribute) el.setAttribute('class', arr.join(' '));
+        };
+        return {
+          contains: function (c) { return getList().indexOf(c) >= 0; },
+          add: function () {
+            var arr = getList();
+            for (var i = 0; i < arguments.length; i++) {
+              if (arr.indexOf(arguments[i]) < 0) arr.push(arguments[i]);
+            }
+            setList(arr);
+          },
+          remove: function () {
+            var arr = getList();
+            for (var i = 0; i < arguments.length; i++) {
+              var idx = arr.indexOf(arguments[i]);
+              if (idx >= 0) arr.splice(idx, 1);
+            }
+            setList(arr);
+          },
+          toggle: function (c, force) {
+            var has = this.contains(c);
+            var on = force === undefined ? !has : !!force;
+            if (on) { if (!has) this.add(c); }
+            else { if (has) this.remove(c); }
+            return on;
+          },
+        };
+      },
+      configurable: true,
+    });
+  }
+  if (svgProto && !('dataset' in svgProto)) {
+    Object.defineProperty(svgProto, 'dataset', {
+      get: function () {
+        var el = this;
+        var ds = {};
+        Object.defineProperty(ds, 'icon', {
+          get: function () { return el.getAttribute ? (el.getAttribute('data-icon') || undefined) : undefined; },
+          set: function (v) { if (el.setAttribute) el.setAttribute('data-icon', String(v)); },
+          enumerable: true,
+        });
+        return ds;
+      },
+      configurable: true,
+    });
+  }
+
   // 8. CustomEvent constructor (Chromium 30)
   try {
     new root.CustomEvent('pb-test');

@@ -21,6 +21,7 @@ function runShims(extra = {}) {
     CSS: { supports: () => false },
     Node: function () {},
     Element: function () {},
+    SVGElement: function () {},
     Document: function () {},
     DocumentFragment: function () {},
     NodeList: function () {},
@@ -36,6 +37,7 @@ function runShims(extra = {}) {
   };
   ctx.Node.prototype = {};
   ctx.Element.prototype = {};
+  ctx.SVGElement.prototype = {};
   ctx.Document.prototype = {};
   ctx.DocumentFragment.prototype = {};
   ctx.NodeList.prototype = {};
@@ -94,4 +96,16 @@ test('provides AbortController, performance.now, isConnected, and scrollTo shims
   assert.equal(el.scrollLeft, 100);
   ctx.Element.prototype.scrollBy.call(el, { left: 25 });
   assert.equal(el.scrollLeft, 125);
+
+  const attrs = {};
+  const svg = Object.assign(Object.create(ctx.SVGElement.prototype), {
+    getAttribute: (k) => attrs[k] ?? null,
+    setAttribute: (k, v) => { attrs[k] = String(v); },
+  });
+  svg.classList.add('ico', 'spin');
+  assert.equal(svg.classList.contains('spin'), true);
+  svg.classList.toggle('spin', false);
+  assert.equal(attrs.class, 'ico');
+  svg.dataset.icon = 'clock';
+  assert.equal(attrs['data-icon'], 'clock');
 });
