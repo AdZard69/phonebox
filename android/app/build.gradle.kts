@@ -15,7 +15,7 @@ android {
 
     defaultConfig {
         applicationId = "net.oxog.phonebox.deskpanel"
-        minSdk = 21 // Android 5.0; see CONTRIBUTING.md before changing it
+        minSdk = 19 // Android 4.4 KitKat port (upstream was 21)
         targetSdk = 35
         versionCode = 80
         versionName = "0.11.5"
@@ -65,7 +65,7 @@ android {
 }
 
 dependencies {
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.webkit:webkit:1.11.0")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
