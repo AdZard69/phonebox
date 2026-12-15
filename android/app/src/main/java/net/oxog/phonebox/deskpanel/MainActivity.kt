@@ -81,9 +81,19 @@ class MainActivity : Activity(), SensorEventListener {
     private fun pairingContext(): Context {
         val tag = panelPreferences.getString("language", null) ?: return this
         return createConfigurationContext(Configuration(resources.configuration).apply {
-            setLocale(Locale.forLanguageTag(tag))
+            setLocale(parseLanguageTag(tag))
         })
     }
+
+    private fun parseLanguageTag(tag: String): Locale {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) return Locale.forLanguageTag(tag)
+        val parts = tag.replace('_', '-').split('-')
+        return if (parts.size >= 2 && parts[1].length == 2) Locale(parts[0], parts[1]) else Locale(parts[0])
+    }
+
+    private fun formatLanguageTag(locale: Locale): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) locale.toLanguageTag()
+        else listOfNotNull(locale.language.takeIf { it.isNotEmpty() }, locale.country.takeIf { it.isNotEmpty() }).joinToString("-")
     // Set first in onDestroy: dictation and stream callbacks already queued on the UI thread then skip the destroyed WebView.
     @Volatile private var destroyed = false
     private val dictation by lazy { Dictation(this) { script -> if (!destroyed) web.evaluateJavascript(script, null) } }
@@ -564,7 +574,9 @@ class MainActivity : Activity(), SensorEventListener {
             textZoom = 100
             // the panel is http, so a plain http page in a frame is not mixed content; this only matters for an
             // https page that loads http parts
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            }
         }
         panel.isVerticalScrollBarEnabled = false
         panel.isHorizontalScrollBarEnabled = false
@@ -1215,7 +1227,7 @@ class MainActivity : Activity(), SensorEventListener {
             for (index in 0 until locales.size()) languages.put(locales[index].toLanguageTag())
         } else {
             @Suppress("DEPRECATION")
-            languages.put(configuration.locale.toLanguageTag())
+            languages.put(formatLanguageTag(configuration.locale))
         }
         // only the panel itself, never a frame: a widget's frame keeps the panel's origin with allow-same-origin if its
         // page navigates to the panel's own address, and the origin rule alone would give that frame the key too
@@ -1568,7 +1580,7 @@ class MainActivity : Activity(), SensorEventListener {
          */
         @JavascriptInterface
         fun nextAlarm(key: String): String {
-            if (!ok(key)) return "null"
+            if (!ok(key) || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return "null"
             val next = (getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.nextAlarmClock ?: return "null"
             return JSONObject().put("at", next.triggerTime).toString()
         }
@@ -1581,7 +1593,8 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface
         fun openAlarms(key: String, create: Boolean): Boolean {
             if (!ok(key)) return false
-            val show = if (create) null else (getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.nextAlarmClock?.showIntent
+            val show = if (create || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) null
+            else (getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.nextAlarmClock?.showIntent
             val intent = Intent(if (create) AlarmClock.ACTION_SET_ALARM else AlarmClock.ACTION_SHOW_ALARMS)
             runOnUiThread {
                 if (show != null && sendAlarmShowIntent(show)) return@runOnUiThread
@@ -1598,7 +1611,7 @@ class MainActivity : Activity(), SensorEventListener {
          */
         @JavascriptInterface
         fun setPinned(key: String, on: Boolean) {
-            if (!ok(key)) return
+            if (!ok(key) || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return
             runOnUiThread {
                 val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
                 val pinned = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

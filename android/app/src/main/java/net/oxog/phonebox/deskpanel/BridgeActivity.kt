@@ -126,7 +126,7 @@ class BridgeActivity : Activity() {
         isAllCaps = false
         setTextColor(0xFFFFFFFF.toInt())
         background = theme.pressable(roundRect(accent, 12))
-        stateListAnimator = null
+        if (Build.VERSION.SDK_INT >= 21) stateListAnimator = null
         minimumHeight = dp(48)
         setOnClickListener { onClick() }
     }
@@ -136,7 +136,7 @@ class BridgeActivity : Activity() {
         isAllCaps = false
         setTextColor(theme.accentText)
         background = theme.pressable(roundRect(0x00000000, 12, theme.accentText))
-        stateListAnimator = null
+        if (Build.VERSION.SDK_INT >= 21) stateListAnimator = null
         minimumHeight = dp(48)
         setOnClickListener { onClick() }
     }

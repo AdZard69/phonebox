@@ -788,11 +788,14 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
      */
     @Suppress("DEPRECATION") // allNetworks: still the only way to list every network on API 21-30
     private fun networkOwning(link: LanLink): android.net.Network? = try {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-        WakePacket.networkOwning(link, cm.allNetworks.map { n ->
-            val properties = cm.getLinkProperties(n)
-            NetCandidate(n, properties?.interfaceName, properties?.linkAddresses?.map { it.address } ?: emptyList())
-        })
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) null
+        else {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            WakePacket.networkOwning(link, cm.allNetworks.map { n ->
+                val properties = cm.getLinkProperties(n)
+                NetCandidate(n, properties?.interfaceName, properties?.linkAddresses?.map { it.address } ?: emptyList())
+            })
+        }
     } catch (_: Exception) { null }
 
     /**

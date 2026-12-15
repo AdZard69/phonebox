@@ -32,13 +32,21 @@ object FdCensus {
     }
 
     /** Counts the entries of [dir] by kind; one whose link can't be read still counts, as "unknown". */
-    fun take(dir: File = File("/proc/self/fd"), readLink: (String) -> String = { android.system.Os.readlink(it) }): Map<String, Int> {
+    fun take(dir: File = File("/proc/self/fd"), readLink: (String) -> String = ::defaultReadLink): Map<String, Int> {
         val counts = HashMap<String, Int>()
         for (name in dir.list() ?: return counts) {
             val kind = try { kindOf(readLink(File(dir, name).path)) } catch (_: Exception) { "unknown" }
             counts[kind] = (counts[kind] ?: 0) + 1
         }
         return counts
+    }
+
+    private fun defaultReadLink(path: String): String =
+        if (android.os.Build.VERSION.SDK_INT >= 21) Api21.readlink(path) else File(path).canonicalPath
+
+    @androidx.annotation.RequiresApi(21)
+    private object Api21 {
+        fun readlink(path: String): String = android.system.Os.readlink(path)
     }
 
     /** "1234 (socket 1100, pipe 80, …)": the total, then each kind, most first. */

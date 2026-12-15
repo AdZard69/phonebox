@@ -23,6 +23,14 @@ class PhoneNotificationListener : NotificationListenerService() {
     private val filter by lazy { NotificationFilter({ BridgePrefs.allowedApps(applicationContext) }, packageName, { defaultDialer() }, { BridgePrefs.allApps(applicationContext) }) }
     private val callGeneration = AtomicInteger()
 
+    override fun onBind(intent: android.content.Intent?): android.os.IBinder? {
+        val binder = super.onBind(intent)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            onListenerConnected()
+        }
+        return binder
+    }
+
     override fun onListenerConnected() {
         connected = true
         bound = this
@@ -39,19 +47,19 @@ class PhoneNotificationListener : NotificationListenerService() {
         if (!BridgePrefs.notificationsEnabled(this)) return
         try {
             val running = activeNotifications?.filter { isLifetimeCall(it.packageName, it.notification) }
-                ?.map { it.key ?: "${it.packageName}|${it.id}|${it.tag}" }.orEmpty()
+                ?.map { sbnKey(it) }.orEmpty()
             onCalls { callLifetimes.seed(running, System.currentTimeMillis()) }
         } catch (_: Exception) {}
     }
 
     private fun isLifetimeCall(pkg: String, n: Notification?): Boolean =
-        n != null && pkg in NotificationFilter.IN_CALL_UIS && n.category == "call" &&
+        n != null && pkg in NotificationFilter.IN_CALL_UIS && notifCategory(n) == "call" &&
             n.extras?.getString(Notification.EXTRA_TEMPLATE) == "android.app.Notification\$CallStyle"
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!BridgePrefs.notificationsEnabled(this)) return // nothing is read of a notification for the phone's music alone
         if (sbn.packageName !in NotificationFilter.IN_CALL_UIS) return
-        val key = sbn.key ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}"
+        val key = sbnKey(sbn)
         // the call ended: the next one is a new call. On the calls thread, after the updates still waiting there: one handled after
         // this would begin a call that never ends, and the next call under the same key would be taken for a repeat and not sent
         onCalls { callLifetimes.ended(key); contacts.forget() }
@@ -170,20 +178,28 @@ class PhoneNotificationListener : NotificationListenerService() {
         // brings its own full-screen screen with two or more buttons (answer, decline)
         val callStyleIncoming = extras.getInt("android.callType", 0) == 1
         val answerAction = n.fullScreenIntent != null && (n.actions?.size ?: 0) >= 2
-        val baseKey = sbn.key ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}"
+        val baseKey = sbnKey(sbn)
         // dialers post every call under one id and tag, so a call's key includes when it started: without that, only the first
         // call after the process started would ever be sent, here and on the agent (which de-duplicates by key and text)
+        val cat = notifCategory(n)
         val callStyle = extras.getString(Notification.EXTRA_TEMPLATE) == "android.app.Notification\$CallStyle"
-        val lifetimeCall = callStyle && n.category == "call" && sbn.packageName in NotificationFilter.IN_CALL_UIS
-        val key = if (!lifetimeCall && (n.category == "call" || n.category == "missed_call")) "$baseKey|${n.`when`}" else baseKey
+        val lifetimeCall = callStyle && cat == "call" && sbn.packageName in NotificationFilter.IN_CALL_UIS
+        val key = if (!lifetimeCall && (cat == "call" || cat == "missed_call")) "$baseKey|${n.`when`}" else baseKey
+        val groupSummary = Build.VERSION.SDK_INT >= 20 && (n.flags and Notification.FLAG_GROUP_SUMMARY != 0)
         return NotificationInfo(
             pkg = sbn.packageName, key = key,
             ongoing = n.flags and Notification.FLAG_ONGOING_EVENT != 0,
-            groupSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
-            category = n.category, callStyleIncoming = callStyleIncoming, hasAnswerAction = answerAction,
+            groupSummary = groupSummary,
+            category = cat, callStyleIncoming = callStyleIncoming, hasAnswerAction = answerAction,
             title = title, text = text, time = sbn.postTime, callStyle = callStyle,
         )
     }
+
+    private fun sbnKey(sbn: StatusBarNotification): String =
+        (if (Build.VERSION.SDK_INT >= 20) sbn.key else null) ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}"
+
+    private fun notifCategory(n: Notification): String? =
+        if (Build.VERSION.SDK_INT >= 21) n.category else null
 
     private fun label(pkg: String): String = try {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
