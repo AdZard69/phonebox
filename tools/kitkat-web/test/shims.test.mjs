@@ -109,3 +109,34 @@ test('provides AbortController, performance.now, isConnected, and scrollTo shims
   svg.dataset.icon = 'clock';
   assert.equal(attrs['data-icon'], 'clock');
 });
+
+test('polyfills new URL(url, base) when native URL is not constructible', () => {
+  const ctx = runShims({
+    URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} },
+    document: {
+      documentElement: { classList: { add() {} } },
+      contains: () => true,
+      createDocumentFragment: () => ({ appendChild() {} }),
+      createTextNode: (t) => ({ nodeType: 3, textContent: t }),
+      createEvent: () => ({ initCustomEvent() {} }),
+      createElement: () => ({
+        set href(v) {
+          const m = /^(https?:)\/\/([^/:]+(?::\d+)?)(\/[^?#]*)?(\?[^#]*)?(#.*)?$/.exec(v) || [];
+          this.protocol = m[1] || '';
+          this.host = m[2] || '';
+          this.hostname = (this.host || '').split(':')[0];
+          this.pathname = m[3] || '/';
+          this.search = m[4] || '';
+          this.hash = m[5] || '';
+          this._href = v;
+        },
+        get href() { return this._href; },
+      }),
+    },
+  });
+  const u = new ctx.URL('/api/test?a=1', 'https://example.com:8080/page');
+  assert.equal(u.origin, 'https://example.com:8080');
+  assert.equal(u.hostname, 'example.com');
+  assert.equal(u.pathname, '/api/test');
+  assert.equal(ctx.URL.createObjectURL(), 'blob:x');
+});

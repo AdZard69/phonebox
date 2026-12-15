@@ -350,7 +350,72 @@
     root.fetch = wrappedFetch;
   };
 
-  // 14. CSS Grid fallback helper for Chromium 30/33 (places grid children via absolute % coordinates)
+  // 14. URL constructor polyfill (Chromium 32 added new URL; Chromium 30 only has createObjectURL)
+  var urlNeedsPolyfill = false;
+  try {
+    if (typeof root.URL !== 'function') urlNeedsPolyfill = true;
+    else new root.URL('http://a/');
+  } catch (_) {
+    urlNeedsPolyfill = true;
+  }
+  if (urlNeedsPolyfill && doc.createElement) {
+    var NativeURL = root.URL || root.webkitURL;
+    var URLPoly = function (url, base) {
+      var a = doc.createElement('a');
+      if (base) {
+        var b = doc.createElement('a');
+        b.href = String(base);
+        var rel = String(url || '');
+        if (/^[a-z][a-z0-9+.-]*:/i.test(rel)) a.href = rel;
+        else if (rel.indexOf('//') === 0) a.href = b.protocol + rel;
+        else if (rel.indexOf('/') === 0) a.href = b.protocol + '//' + b.host + rel;
+        else a.href = b.href.replace(/[^/]*$/, '') + rel;
+      } else {
+        a.href = String(url || '');
+      }
+      this.href = a.href;
+      this.protocol = a.protocol || '';
+      this.host = a.host || '';
+      this.hostname = a.hostname || '';
+      this.port = a.port || '';
+      this.pathname = a.pathname || '/';
+      this.search = a.search || '';
+      this.hash = a.hash || '';
+      this.origin = this.protocol && this.host ? (this.protocol + '//' + this.host) : '';
+    };
+    if (NativeURL) {
+      if (typeof NativeURL.createObjectURL === 'function') URLPoly.createObjectURL = NativeURL.createObjectURL.bind(NativeURL);
+      if (typeof NativeURL.revokeObjectURL === 'function') URLPoly.revokeObjectURL = NativeURL.revokeObjectURL.bind(NativeURL);
+    }
+    root.URL = URLPoly;
+  }
+
+  // 15. Touch-end snap fallback for #pager when CSS scroll-snap-type is unsupported (Chromium 30/33)
+  if (!root.CSS.supports('scroll-snap-type', 'x mandatory') && root.addEventListener) {
+    root.addEventListener('DOMContentLoaded', function () {
+      var pager = doc.getElementById('pager');
+      if (!pager || !pager.addEventListener) return;
+      var snapTimer = 0;
+      var touching = false;
+      var snap = function () {
+        if (touching) return;
+        var w = pager.clientWidth || root.innerWidth || 0;
+        if (w <= 0) return;
+        var target = Math.round(pager.scrollLeft / w) * w;
+        if (Math.abs(pager.scrollLeft - target) > 2) pager.scrollLeft = target;
+      };
+      pager.addEventListener('touchstart', function () { touching = true; clearTimeout(snapTimer); });
+      pager.addEventListener('touchend', function () { touching = false; clearTimeout(snapTimer); snapTimer = setTimeout(snap, 120); });
+      pager.addEventListener('touchcancel', function () { touching = false; clearTimeout(snapTimer); snapTimer = setTimeout(snap, 120); });
+      pager.addEventListener('scroll', function () {
+        if (touching) return;
+        clearTimeout(snapTimer);
+        snapTimer = setTimeout(snap, 140);
+      });
+    });
+  }
+
+  // 16. CSS Grid fallback helper for Chromium 30/33 (places grid children via absolute % coordinates)
   root.__pbPlaceGridCell = function (el, x, y, w, h, cols, rows) {
     if (root.CSS && root.CSS.supports && root.CSS.supports('display', 'grid')) return false;
     el.style.position = 'absolute';
