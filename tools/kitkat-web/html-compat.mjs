@@ -21,15 +21,34 @@ export function transformIndexHtmlForKitkat(html) {
   );
 
   out = out.replace(
+    'window.addEventListener(\'error\', function (e) {',
+    'window.onerror = function (msg, src, line, col, err) {\n' +
+    '    var detail = err && err.stack ? \'\\n\' + err.stack : \'\';\n' +
+    '    window.__pbFail(\'ONERR \' + msg + (src ? \'  \' + String(src).split(\'/\').pop() + \':\' + line : \'\') + detail);\n' +
+    '  };\n' +
+    '  window.addEventListener(\'error\', function (e) {',
+  );
+
+  out = out.replace(
+    'window.__pbFail(\'the panel did not finish booting in \' + Math.round((now - bootStart) / 1000) + \'s\\nUA: \' + navigator.userAgent);',
+    'window.__pbFail(\'the panel did not finish booting in \' + Math.round((now - bootStart) / 1000) + \'s (stage: \' + (window.__pbStage || \'init\') + \', ready: \' + document.readyState + \')\\nUA: \' + navigator.userAgent);',
+  );
+
+  out = out.replace(
     '<script src="compat.js"></script>',
-    '<script src="kitkat-shims.js"></script>\n<script src="polyfills-kitkat.js"></script>\n<script src="compat.js"></script>',
+    '<script>window.__pbStage="shims";</script>\n<script src="kitkat-shims.js"></script>\n<script>window.__pbStage="polyfills";</script>\n<script src="polyfills-kitkat.js"></script>\n<script>window.__pbStage="locales";</script>\n<script src="compat.js"></script>',
   );
 
   out = out.replace('<script src="cq-units.js"></script>\n', '');
 
   out = out.replace(
+    '<script src="i18n.js"></script>',
+    '<script>window.__pbStage="i18n";</script>\n<script src="i18n.js"></script>',
+  );
+
+  out = out.replace(
     '<script type="module" src="main.js"></script>',
-    '<script src="main.bundle.js"></script>',
+    '<script>window.__pbStage="main";</script>\n<script src="main.bundle.js"></script>',
   );
 
   return out;
