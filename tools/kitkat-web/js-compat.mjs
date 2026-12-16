@@ -4,9 +4,25 @@ import vm from 'node:vm';
 import esbuild from 'esbuild';
 import babel from '@babel/core';
 
+function compileRegexPattern(sourceWithUnicodeFlag) {
+  const res = babel.transformSync(`var _re = ${sourceWithUnicodeFlag};`, {
+    babelrc: false,
+    configFile: false,
+    compact: true,
+    presets: [['@babel/preset-env', { targets: { chrome: '30' }, modules: false }]],
+  });
+  const m = /=\s*\/([\s\S]+)\/[a-z]*\s*;?\s*$/.exec(res.code.trim());
+  if (!m) throw new Error(`Failed to downlevel unicode regex: ${sourceWithUnicodeFlag}`);
+  return m[1];
+}
+
+const EMOJI_SUFFIX_ES5 = compileRegexPattern('/\\uFE0F?(?![\\u{1F3FB}-\\u{1F3FF}\\u200D\\p{M}])/gu');
+const MENTION_SUFFIX_ES5 = compileRegexPattern('/(?=$|[^\\p{L}\\p{N}_])/iu');
+
 /**
  * Patches main.js in-memory during bundling so CSS Grid placements also call
- * window.__pbPlaceGridCell(...) when CSS Grid is unsupported (Chromium 30/33).
+ * window.__pbPlaceGridCell(...) when CSS Grid is unsupported (Chromium 30/33),
+ * and dynamic RegExp constructors don't pass ES2018 'gu' flags/escapes.
  */
 export function patchMainJsForKitkat(source) {
   let out = source.replace(
@@ -21,7 +37,23 @@ export function patchMainJsForKitkat(source) {
     /s\.dataset\.icon\s*=\s*name;/,
     "s.setAttribute('data-icon', name);",
   );
+  out = out.replace(
+    "')\uFE0F?(?![\\u{1F3FB}-\\u{1F3FF}\\u200D\\p{M}])', 'gu'",
+    "')' + " + JSON.stringify(EMOJI_SUFFIX_ES5) + ", 'g'",
+  );
+  // Match raw escape sequence in main.js source text
+  out = out.replace(
+    "')\\uFE0F?(?![\\\\u{1F3FB}-\\\\u{1F3FF}\\\\u200D\\\\p{M}])', 'gu'",
+    "')' + " + JSON.stringify(EMOJI_SUFFIX_ES5) + ", 'g'",
+  );
   return out;
+}
+
+export function patchPcJsForKitkat(source) {
+  return source.replace(
+    "(?=$|[^\\\\p{L}\\\\p{N}_])`, 'iu'",
+    "` + " + JSON.stringify(MENTION_SUFFIX_ES5) + ", 'i'",
+  );
 }
 
 /**
@@ -36,6 +68,7 @@ export function transpileToChrome30(code, filename) {
     compact: true,
     assumptions: {
       setSpreadProperties: true,
+      iterableIsArray: false,
     },
     presets: [
       ['@babel/preset-env', {
@@ -67,6 +100,7 @@ export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
 
   // 3. Bundle ES-module graph starting at main.js, then Babel-transpile to Chrome 30
   const mainEntry = path.resolve(wwwSrcDir, 'main.js');
+  const pcEntry = path.resolve(wwwSrcDir, 'widgets', 'pc.js');
   const mainBundleRes = await esbuild.build({
     entryPoints: [mainEntry],
     bundle: true,
@@ -80,6 +114,11 @@ export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
           if (path.resolve(args.path) !== mainEntry) return null;
           const raw = await fs.promises.readFile(args.path, 'utf8');
           return { contents: patchMainJsForKitkat(raw), loader: 'js' };
+        });
+        build.onLoad({ filter: /[\\/]widgets[\\/]pc\.js$/ }, async (args) => {
+          if (path.resolve(args.path) !== pcEntry) return null;
+          const raw = await fs.promises.readFile(args.path, 'utf8');
+          return { contents: patchPcJsForKitkat(raw), loader: 'js' };
         });
       },
     }],

@@ -117,8 +117,20 @@ test('kitkat JS bundle boots to window.__pbUp === true without Chromium 31+ glob
     removeItem: (k) => store.delete(k),
   };
 
+  const HostRegExp = RegExp;
+  const StrictEs5RegExp = function RegExp(pattern, flags) {
+    if (typeof flags === 'string' && /[uysdv]/.test(flags)) {
+      throw new SyntaxError("Invalid flags supplied to RegExp constructor '" + flags + "'");
+    }
+    if (this instanceof StrictEs5RegExp) return new HostRegExp(pattern, flags);
+    return HostRegExp(pattern, flags);
+  };
+  StrictEs5RegExp.prototype = HostRegExp.prototype;
+
   // Intentionally omit Promise, fetch, AbortController, ResizeObserver, Map, Set, WeakSet, URLSearchParams
+  // and enforce ES5/Chrome-30 RegExp flags
   const ctx = {
+    RegExp: StrictEs5RegExp,
     window: null,
     self: null,
     globalThis: null,

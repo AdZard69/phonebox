@@ -238,11 +238,27 @@
     };
   }
 
-  // 10. performance.now fallback (queueMicrotask is provided by core-js in polyfills-kitkat.js)
+  // 10. performance.now, String.prototype.normalize, and ES5 RegExp flag guard
   if (!root.performance) root.performance = {};
   if (typeof root.performance.now !== 'function') {
     var perfStart = Date.now();
     root.performance.now = function () { return Date.now() - perfStart; };
+  }
+  if (root.String && root.String.prototype && typeof root.String.prototype.normalize !== 'function') {
+    root.String.prototype.normalize = function () { return String(this); };
+  }
+  var needsRegExpFlagShim = false;
+  try { new root.RegExp('', 'u'); } catch (_) { needsRegExpFlagShim = true; }
+  if (needsRegExpFlagShim) {
+    var NativeRegExp = root.RegExp;
+    var SafeRegExp = function RegExp(pattern, flags) {
+      if (typeof flags === 'string') flags = flags.replace(/[uysdv]/g, '');
+      if (this instanceof SafeRegExp) return new NativeRegExp(pattern, flags);
+      return NativeRegExp(pattern, flags);
+    };
+    SafeRegExp.prototype = NativeRegExp.prototype;
+    SafeRegExp.prototype.constructor = SafeRegExp;
+    root.RegExp = SafeRegExp;
   }
 
   // 11. AbortController / AbortSignal (Chromium 66)
