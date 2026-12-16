@@ -18,6 +18,18 @@ export async function buildAll(src = wwwSrcDir, dest = outDir) {
   await buildKitkatJs(src, dest, runtimeDir);
   buildKitkatCss(src, dest, runtimeDir);
 
+  // Copy static assets (fonts, icons, manifest, storage-move.html) so WebViewAssetLoader never hits 404/null streams
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    if (entry.name === 'index.html' || entry.name.endsWith('.js') || entry.name.endsWith('.css')) continue;
+    const from = path.join(src, entry.name);
+    const to = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== 'widgets') fs.cpSync(from, to, { recursive: true });
+    } else {
+      fs.copyFileSync(from, to);
+    }
+  }
+
   const indexRaw = fs.readFileSync(path.join(src, 'index.html'), 'utf8');
   fs.writeFileSync(path.join(dest, 'index.html'), transformIndexHtmlForKitkat(indexRaw), 'utf8');
 }

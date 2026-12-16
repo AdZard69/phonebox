@@ -594,8 +594,14 @@ class MainActivity : Activity(), SensorEventListener {
         panel.isHapticFeedbackEnabled = false
         panel.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
-                    Log.e("PhoneBoxWeb", "${message.sourceId()}:${message.lineNumber()} ${message.message()}")
+                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    val text = "${message.sourceId()}:${message.lineNumber()} ${message.message()}"
+                    Log.e("PhoneBoxWeb", text)
+                    if (BuildConfig.DEBUG && Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+                        val js = "window.__pbFail && window.__pbFail(${JSONObject.quote("CONSOLE " + text)})"
+                        runOnUiThread { if (!destroyed) panel.evaluateJavascript(js, null) }
+                    }
+                }
                 return true
             }
         }
@@ -875,8 +881,14 @@ class MainActivity : Activity(), SensorEventListener {
             val url = Uri.parse(urlString)
             if (url.host == ASSET_HOST && url.path?.startsWith("/agent/") == true) return forbiddenLegacy()
             val r = assetLoader.shouldInterceptRequest(url)
-            if (r != null && url.path?.endsWith(".js") == true) r.mimeType = "text/javascript"
-            if (r == null && url.host == ASSET_HOST) return forbiddenLegacy()
+            if (r != null) {
+                val p = url.path ?: ""
+                if (p.endsWith(".js")) r.mimeType = "text/javascript"
+                if (r.encoding == null && (p.endsWith(".js") || p.endsWith(".css") || p.endsWith(".html"))) {
+                    r.encoding = "utf-8"
+                }
+            }
+            if ((r == null || r.data == null) && url.host == ASSET_HOST) return forbiddenLegacy()
             return r
         }
 
