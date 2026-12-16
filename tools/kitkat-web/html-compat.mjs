@@ -36,8 +36,10 @@ export function transformIndexHtmlForKitkat(html) {
 
   out = out.replace(
     '<script src="compat.js"></script>',
-    '<script>window.__pbStage="shims";</script>\n<script src="kitkat-shims.js"></script>\n<script>window.__pbStage="polyfills";</script>\n<script src="polyfills-kitkat.js"></script>\n<script>window.__pbStage="locales";</script>\n<script src="compat.js"></script>',
+    '<script>window.__pbStage="shims";</script>\n<script src="kitkat-shims.js"></script>\n<script>window.__pbStage="polyfills";</script>\n<script src="polyfills-kitkat.js"></script>\n<script>window.__pbStage="locales";</script>\n<script src="compat.js"></script>\n<script src="locales.bundle.js"></script>',
   );
+
+  out = out.replace(/<script src="locale-[^"]+\.js"><\/script>\n?/g, '');
 
   out = out.replace('<script src="cq-units.js"></script>\n', '');
 

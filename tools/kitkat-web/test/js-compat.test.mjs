@@ -37,6 +37,7 @@ test('buildKitkatJs bundles real main.js and transpiles standalone scripts clean
     assert.ok(bundle.includes('__pbPlaceGridCell'));
     assert.ok(!/\bexport\s+/.test(bundle));
     assert.ok(fs.existsSync(path.join(out, 'polyfills-kitkat.js')));
+    assert.ok(fs.existsSync(path.join(out, 'locales.bundle.js')));
     assert.ok(fs.existsSync(path.join(out, 'i18n.js')));
     assert.ok(fs.existsSync(path.join(out, 'icons.js')));
   } finally {

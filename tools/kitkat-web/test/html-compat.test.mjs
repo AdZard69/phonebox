@@ -13,7 +13,9 @@ test('transformIndexHtmlForKitkat wires ES5 bundle, shims, and kitkat-grid.css',
   assert.ok(out.includes('<link rel="stylesheet" href="kitkat-grid.css">'));
   assert.ok(out.includes('<script src="kitkat-shims.js"></script>'));
   assert.ok(out.includes('<script src="polyfills-kitkat.js"></script>'));
+  assert.ok(out.includes('<script src="locales.bundle.js"></script>'));
   assert.ok(out.includes('<script src="main.bundle.js"></script>'));
+  assert.ok(!/<script src="locale-/.test(out));
   assert.ok(out.includes('window.__pbStage="main"'));
   assert.ok(out.includes('window.onerror = function'));
   assert.ok(!out.includes('type="module"'));

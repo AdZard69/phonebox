@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import esbuild from 'esbuild';
 import babel from '@babel/core';
 
@@ -86,11 +87,27 @@ export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
   const mainEs5 = transpileToChrome30(mainBundleRes.outputFiles[0].text, 'main.bundle.js');
   fs.writeFileSync(path.join(outDir, 'main.bundle.js'), mainEs5, 'utf8');
 
-  // 4. Transpile standalone classic scripts (compat.js, i18n.js, icons.js, locale-*.js)
+  // 4. Pre-merge all locale-*.js packs in exact index.html order into one fast JSON.parse payload
+  const indexHtml = fs.readFileSync(path.join(wwwSrcDir, 'index.html'), 'utf8');
+  const localeScripts = [...indexHtml.matchAll(/<script src="(locale-[^"]+\.js)"><\/script>/g)].map((m) => m[1]);
+  const localeCtx = { window: null, self: null, globalThis: null, console };
+  localeCtx.window = localeCtx;
+  localeCtx.self = localeCtx;
+  localeCtx.globalThis = localeCtx;
+  vm.createContext(localeCtx);
+  for (const name of localeScripts) {
+    const raw = fs.readFileSync(path.join(wwwSrcDir, name), 'utf8');
+    vm.runInContext(raw, localeCtx, { filename: name });
+  }
+  const mergedJson = JSON.stringify(localeCtx.window.PhoneBoxLocaleData || {});
+  const mergedLiteral = JSON.stringify(mergedJson).replace(/</g, '\\u003c');
+  fs.writeFileSync(path.join(outDir, 'locales.bundle.js'), `window.PhoneBoxLocaleData=JSON.parse(${mergedLiteral});\n`, 'utf8');
+
+  // 5. Transpile standalone classic scripts (compat.js, i18n.js, icons.js)
   const entries = fs.readdirSync(wwwSrcDir);
   for (const name of entries) {
     if (!name.endsWith('.js')) continue;
-    if (name === 'main.js' || name === 'grid.js' || name === 'registry.js' ||
+    if (name.startsWith('locale-') || name === 'main.js' || name === 'grid.js' || name === 'registry.js' ||
         name === 'appearance.js' || name === 'battery-reminder.js' || name === 'browser.js' ||
         name === 'theme-depth.js' || name === 'tones.js' || name === 'cq-units.js') {
       continue;
