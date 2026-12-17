@@ -5230,10 +5230,19 @@ if (lightQuery?.addEventListener) lightQuery.addEventListener('change', systemTh
 function applyTheme() {
   const chosen = cfg.display?.theme;
   const theme = chosen === 'system' ? (systemIsLight() ? 'white' : 'default') : chosen;
-  const name = ['amoled', 'midnight', 'warm', 'graphite', 'white', 'instrument', 'terminal', 'neumorphism', 'depth'].includes(theme) ? theme : 'default';
-  document.body.dataset.theme = name;
-  // on <html> too: theme-instrument.css sets its colours there, for everything under it (#1260)
-  document.documentElement.dataset.theme = name;
+  const name = ['amoled', 'midnight', 'warm', 'graphite', 'white', 'instrument', 'terminal', 'neumorphism', 'depth', 'umber', 'slate', 'paper'].includes(theme) ? theme : 'default';
+  // Paper is the White theme's light rules with its own colours (style.css, body[data-palette="paper"])
+  const paper = name === 'paper';
+  for (const el of [document.body, document.documentElement]) {
+    el.dataset.theme = paper ? 'white' : name;
+    if (paper) el.dataset.palette = 'paper'; else delete el.dataset.palette;
+  }
+  // on <html>: style.css maps it to --panel-font. A widget that measured its text in the old font (Stocks) refits on the event.
+  const fontStyle = cfg.display?.fontStyle || 'system';
+  if (document.documentElement.dataset.fontStyle !== fontStyle) {
+    document.documentElement.dataset.fontStyle = fontStyle;
+    window.dispatchEvent(new Event('phonebox-fontstyle'));
+  }
   depthMotion(name === 'depth');
   return name;
 }
@@ -5249,10 +5258,11 @@ export function applyDisplay() {
   // user chose a colour of their own (#1260)
   // and the terminal theme its phosphor green
   const stock = !d.accent || d.accent.toLowerCase() === '#2dd4bf';
-  const accent = (theme === 'instrument' || theme === 'terminal') && stock ? null : hexToRgb(d.accent);
+  const quietAccent = { umber: '214, 160, 110', slate: '122, 162, 196', paper: '15, 118, 110' }[theme];
+  const accent = (theme === 'instrument' || theme === 'terminal' || quietAccent) && stock ? null : hexToRgb(d.accent);
   const before = DEFAULT_AMBIENT;
   const beforeTint = artTint;
-  DEFAULT_AMBIENT = accent || (theme === 'instrument' ? '255, 106, 43' : theme === 'terminal' ? '51, 255, 102' : '45, 212, 191');
+  DEFAULT_AMBIENT = accent || (theme === 'instrument' ? '255, 106, 43' : theme === 'terminal' ? '51, 255, 102' : quietAccent || '45, 212, 191');
   document.documentElement.style.setProperty('--accent', `rgb(${DEFAULT_AMBIENT})`);
   displayTint = tintLevel(d.artTint);
   tintBoundsOf = null; // the theme may have changed its text colours: read them again
