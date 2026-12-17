@@ -46,6 +46,11 @@ export function patchMainJsForKitkat(source) {
     "')\\uFE0F?(?![\\\\u{1F3FB}-\\\\u{1F3FF}\\\\u200D\\\\p{M}])', 'gu'",
     "')' + " + JSON.stringify(EMOJI_SUFFIX_ES5) + ", 'g'",
   );
+  // First-run LCD guard: do not auto-enter 2%-backlight night screen until paired config turns night mode on.
+  out = out.replace(
+    'night: { enabled: true,',
+    'night: { enabled: false,',
+  );
   return out;
 }
 

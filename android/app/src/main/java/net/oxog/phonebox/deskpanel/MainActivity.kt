@@ -1480,8 +1480,9 @@ class MainActivity : Activity(), SensorEventListener {
             if (!ok(key)) return
             runOnUiThread {
                 val lp = window.attributes
+                val minBrightness = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) 0.12f else 0.01f
                 lp.screenBrightness =
-                    if (value < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else value.coerceIn(0.01f, 1f)
+                    if (value < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else value.coerceIn(minBrightness, 1f)
                 window.attributes = lp
             }
         }

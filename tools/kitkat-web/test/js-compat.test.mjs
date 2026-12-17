@@ -12,12 +12,14 @@ const runtimeDir = path.resolve(__dirname, '../runtime');
 
 test('patchMainJsForKitkat injects grid cell fallback in layout and overview', () => {
   const sample = `
+    night: { enabled: true, start: '00:30' },
     box.style.gridArea = \`\${at.y + 1} / \${at.x + 1} / span \${at.h} / span \${at.w}\`;
     b.style.gridArea = \`\${at.y + 1} / \${at.x + 1} / span \${at.h} / span \${at.w}\`;
   `;
   const patched = patchMainJsForKitkat(sample);
   assert.match(patched, /__pbPlaceGridCell\(box, at\.x, at\.y, at\.w, at\.h, layout\.cols, layout\.rows\)/);
   assert.match(patched, /__pbPlaceGridCell\(b, at\.x, at\.y, at\.w, at\.h, g\.cols, g\.rows\)/);
+  assert.match(patched, /night: \{ enabled: false,/);
 });
 
 test('transpileToChrome30 strips arrow functions, optional chaining, and const/let', () => {
