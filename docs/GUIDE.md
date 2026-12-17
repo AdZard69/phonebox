@@ -1467,6 +1467,9 @@ To show whether a GitHub Copilot CLI session is working or waiting for you (also
 
 ## Rules
 
+With Discord connected, use `discord-joined` or `discord-left` to act when someone enters or leaves your voice channel.
+See [Voice channel rules](DISCORD.md#voice-channel-rules) for filters and examples.
+
 **Settings › Rules** lets the panel react to what happens on the computer. Each rule is *when → then*:
 
 | When | Then |

@@ -3657,6 +3657,10 @@ export function requestPage(d) {
   const page = byId >= 0 ? byId : resolvePage(d.page);
   if (page < 0) return;
   if (rule) {
+    // Keep the request object that owns the countdown. Dismissal removes it, so a later retry is welcome.
+    if (d.hold && navQueue.some((r) => r.kind === 'goto' && r.hold && r.rule === rule && r.page === page
+      && r.priority === (d.priority ?? 5) && r.countdown === d.countdown && r.now === !!d.now
+      && r.name === (d.name || null) && r.detail === (d.detail || ''))) return;
     // the rule ended and came back before its "back" ran: just stay
     const back = navQueue.find((r) => r.kind === 'back' && r.rule === rule);
     navQueue = navQueue.filter((r) => r.rule !== rule);

@@ -1344,6 +1344,8 @@ public class RuleCondition
                 foreach (var leaf in c.Leaves()) yield return leaf;
     }
 
+    public bool HasDiscordEvent() => Leaves().Any(c => c.When is "discord-joined" or "discord-left");
+
     /// <summary>Whether any trigger of this condition is <paramref name="trigger"/>, nested ones included.</summary>
     public bool Uses(string trigger) => Leaves().Any(l => l.When == trigger);
 
@@ -1412,7 +1414,7 @@ public sealed class RuleConfig : RuleCondition
     public string? LoadProblem { get; set; }
 
     public static readonly string[] Triggers = ["session-waiting", "session-busy", "media-playing", "process-running", "app-in-front", "mic-in-use", "camera-in-use", "obs-live", "calendar-event", "calendar-soon",
-        "cpu-above", "cpu-temp-above", "phone-battery-temp-above", "phone-battery-below", "phone-battery-above", "idle", "time", "push", "quota-above", "quota-below", "quota-error", "quota-stale", "review-requested", "ci-failed", "battery-low", "ping-high", "website-down", "trello-due", "mail-unread", "always"];
+        "cpu-above", "cpu-temp-above", "phone-battery-temp-above", "phone-battery-below", "phone-battery-above", "idle", "time", "push", "quota-above", "quota-below", "quota-error", "quota-stale", "review-requested", "ci-failed", "battery-low", "ping-high", "website-down", "trello-due", "mail-unread", "always", "discord-joined", "discord-left"];
     public static readonly string[] Actions = ["goto", "notify", "push", "shortcut", "night"];
 }
 
@@ -2704,7 +2706,13 @@ public sealed partial class ConfigStore(string path)
             if (c.When == "push" && ReleaseValue(c.Op, c.Arg, c.ReleaseArg, out _) is { } release) return $"Rule '{name}': {release}";
             return null;
         }
-        return Walk(r, 0);
+        if (Walk(r, 0) is { } error) return error;
+        if (!r.HasDiscordEvent()) return null;
+        if (r.ForSec > 0 || r.Then == "night")
+            return $"Rule '{name}': Discord events cannot use forSec or night";
+        static bool Negated(RuleCondition c) =>
+            (c.Not && c.HasDiscordEvent()) || (c.IsGroup && c.Conditions?.Any(x => x is not null && Negated(x)) == true);
+        return Negated(r) ? $"Rule '{name}': Discord events cannot be negated" : null;
     }
 
     /// <summary>Expands templates, migrates the old fixed pages, keeps widgets on the grid and makes ids unique.</summary>
