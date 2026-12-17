@@ -623,6 +623,10 @@ repository shows *Not found, or not public*.
 
 ### Widgets that hide when they have nothing to show
 
+**Agenda** has a **Show end time for ongoing events** switch on each card, including in a Smart Stack.
+It is on by default and works independently of **Show time until next event**. Turn it off to hide the
+end time. A compact card shows **Now** and the start time, and the full card keeps the running event highlighted.
+
 **Synced lyrics**, **Notifications**, **Agenda**, **Next up** and **AI sessions** have a **Hide when ...** switch, worded
 for the widget (off by default). While it is on, the widget hides itself when it has nothing to show (a song without
 lyrics or nothing playing, no notification, no event, no session at all) and comes back by itself, like the Discord bar does outside a voice channel. Its cells go to
