@@ -37,9 +37,22 @@ internal class Tls12SocketFactory(private val delegate: SSLSocketFactory) : SSLS
         if (socket is SSLSocket) {
             val supported = socket.supportedProtocols?.toSet() ?: emptySet()
             val current = socket.enabledProtocols?.toMutableList() ?: mutableListOf()
-            if ("TLSv1.2" in supported && "TLSv1.2" !in current) {
-                current.add("TLSv1.2")
+            if ("TLSv1.2" in supported) {
+                current.remove("SSLv3")
+                if ("TLSv1.2" !in current) current.add("TLSv1.2")
                 socket.enabledProtocols = current.toTypedArray()
+            }
+            val supportedCiphers = socket.supportedCipherSuites ?: emptyArray()
+            val currentCiphers = socket.enabledCipherSuites?.toMutableList() ?: mutableListOf()
+            var cipherChanged = false
+            for (c in supportedCiphers) {
+                if ((c.startsWith("TLS_ECDHE_ECDSA_") || c.startsWith("TLS_ECDHE_RSA_")) && c !in currentCiphers) {
+                    currentCiphers.add(c)
+                    cipherChanged = true
+                }
+            }
+            if (cipherChanged) {
+                socket.enabledCipherSuites = currentCiphers.toTypedArray()
             }
         }
         return socket

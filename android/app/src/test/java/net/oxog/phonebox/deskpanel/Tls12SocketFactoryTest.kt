@@ -15,13 +15,15 @@ class Tls12SocketFactoryTest {
     private class FakeSSLSocket(
         private val supported: Array<String>,
         private var enabled: Array<String>,
+        private val supportedCiphers: Array<String> = emptyArray(),
+        private var enabledCiphers: Array<String> = emptyArray(),
     ) : SSLSocket() {
         override fun getSupportedProtocols(): Array<String> = supported
         override fun getEnabledProtocols(): Array<String> = enabled
         override fun setEnabledProtocols(protocols: Array<String>) { enabled = protocols }
-        override fun getSupportedCipherSuites(): Array<String> = emptyArray()
-        override fun getEnabledCipherSuites(): Array<String> = emptyArray()
-        override fun setEnabledCipherSuites(suites: Array<String>) {}
+        override fun getSupportedCipherSuites(): Array<String> = supportedCiphers
+        override fun getEnabledCipherSuites(): Array<String> = enabledCiphers
+        override fun setEnabledCipherSuites(suites: Array<String>) { enabledCiphers = suites }
         override fun getSession(): SSLSession = throw UnsupportedOperationException()
         override fun addHandshakeCompletedListener(listener: HandshakeCompletedListener) {}
         override fun removeHandshakeCompletedListener(listener: HandshakeCompletedListener) {}
@@ -76,5 +78,18 @@ class Tls12SocketFactoryTest {
             enabled = arrayOf("TLSv1"),
         )
         assertArrayEquals(arrayOf("TLSv1"), (factoryFor(unsupported).createSocket() as SSLSocket).enabledProtocols)
+    }
+
+    @Test
+    fun dropsSsl3AndEnablesSupportedEcdheCiphersWhenTls12Enabled() {
+        val fake = FakeSSLSocket(
+            supported = arrayOf("SSLv3", "TLSv1", "TLSv1.2"),
+            enabled = arrayOf("SSLv3", "TLSv1"),
+            supportedCiphers = arrayOf("TLS_RSA_WITH_AES_128_CBC_SHA", "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA"),
+            enabledCiphers = arrayOf("TLS_RSA_WITH_AES_128_CBC_SHA"),
+        )
+        val created = factoryFor(fake).createSocket() as SSLSocket
+        assertArrayEquals(arrayOf("TLSv1", "TLSv1.2"), created.enabledProtocols)
+        assertTrue("TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA" in created.enabledCipherSuites)
     }
 }
