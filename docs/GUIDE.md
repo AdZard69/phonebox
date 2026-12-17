@@ -888,6 +888,52 @@ to use** only; with no phone chosen it does nothing.
   standby for Windows lock is only available to the phone chosen in **Phone to use** over USB or Wi-Fi ADB, so a panel that connects
   only over the agent's Wi-Fi port is not covered.
 
+## Shortcut keys on Arch and Hyprland
+
+The default Linux keys name GNOME programs. The Terminal key falls back to a terminal that is installed, but the
+Calculator, Settings and System Monitor keys find nothing to start on a Hyprland setup. In **Shortcuts**, a key that runs a
+program has a **Command** field (the program, a name on your `PATH`) and an **Arguments** field; put each column of the
+table in its own field. Hyprland does not install most of these tools for you, so a key only works once its program is
+there: `playerctl`, `brightnessctl`, `grim`, `slurp` and `wl-clipboard` (for `wl-copy`) are packages of their own,
+`wpctl` comes with `wireplumber` and `xdg-open` with `xdg-utils`. Check with `command -v <program>` in a terminal.
+These are ordinary tools, so the keys are the same on any Arch and Hyprland setup, [Omarchy](https://omarchy.org) included:
+
+| Key | Command | Arguments |
+|---|---|---|
+| Terminal | `xdg-terminal-exec` (or your own: `kitty`, `alacritty`, `foot`, `ghostty`) | |
+| Files | `xdg-open` | `~` |
+| Previous, Play and pause, Next | `playerctl` | `previous`, `play-pause`, `next` |
+| Volume down | `wpctl` | `set-volume @DEFAULT_AUDIO_SINK@ 5%-` |
+| Volume up | `wpctl` | `set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+` |
+| Brightness down, up (a laptop) | `brightnessctl` | `set 5%-`, `set 5%+` |
+| Lock | `loginctl` | `lock-session` (your locker has to be listening for it) |
+
+Mute is the built-in key (`builtin:mute`), and a web address as the command opens that page in the default browser.
+
+The arguments go to the program as they are and are not read by a shell, so a pipe or a `$(...)` belongs in a small
+script that the key runs. This one copies a region of the screen to the clipboard; it stops if the selection is cancelled
+and leaves the clipboard alone if the capture fails:
+
+```sh
+#!/bin/sh
+region=$(slurp) || exit 0
+file=$(mktemp --suffix=.png) || exit 1
+grim -g "$region" "$file" && wl-copy < "$file"
+rm -f "$file"
+```
+
+Make it executable and give its path as the key's command. Omarchy ships ready-made commands for the same jobs, which you
+can use instead of writing your own: `omarchy-launch-terminal`, `omarchy-launch-browser`, `omarchy-launch-nautilus`,
+`omarchy-capture-screenshot`, `omarchy-capture-screenrecording` (argument `--fullscreen`), `omarchy-toggle-nightlight`,
+`omarchy-toggle-notification-silencing` and `omarchy-system-lock`. Try a command in a terminal first: if it works there,
+it works as a key.
+
+On a plain Hyprland setup, screen recording, night light and silencing notifications depend on what you have installed, so
+there is no one command to list. Recording is a start and a stop, so it needs a small script around the recorder you use
+(for example `gpu-screen-recorder` or `wf-recorder`); `hyprsunset` is a common night light, controlled with `hyprctl`; and
+silencing notifications is done with the client of your notification daemon (`swaync-client`, `dunstctl`, `makoctl`).
+Look up the command in that tool's own documentation and put it in a key the same way.
+
 ## Wake-on-LAN
 
 A **Wake a computer** shortcut (Settings › Shortcuts › preset *Built-in: wake a computer*) turns on another machine on
