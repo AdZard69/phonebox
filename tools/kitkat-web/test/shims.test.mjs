@@ -140,3 +140,44 @@ test('polyfills new URL(url, base) when native URL is not constructible', () => 
   assert.equal(u.pathname, '/api/test');
   assert.equal(ctx.URL.createObjectURL(), 'blob:x');
 });
+
+test('synthesizes pointer events from touch events when PointerEvent is absent', () => {
+  const docListeners = {};
+  const dispatched = [];
+  const target = { dispatchEvent: (e) => dispatched.push(e) };
+  const ctx = runShims({
+    document: {
+      documentElement: { classList: { add() {} } },
+      body: target,
+      contains: () => true,
+      createDocumentFragment: () => ({ appendChild() {} }),
+      createTextNode: (t) => ({ nodeType: 3, textContent: t }),
+      createEvent: () => ({ initEvent(type, b, c) { this.type = type; this.bubbles = b; this.cancelable = c; } }),
+      addEventListener: (type, fn) => { docListeners[type] = fn; },
+    },
+  });
+  assert.equal(typeof ctx.Element.prototype.setPointerCapture, 'function');
+  docListeners.touchstart({ changedTouches: [{ identifier: 7, target, clientX: 10, clientY: 20 }], touches: [{}] });
+  docListeners.touchend({ changedTouches: [{ identifier: 7, target, clientX: 10, clientY: 20 }] });
+  assert.equal(dispatched.length, 2);
+  assert.equal(dispatched[0].type, 'pointerdown');
+  assert.equal(dispatched[0].pointerId, 7);
+  assert.equal(dispatched[1].type, 'pointerup');
+});
+
+test('falls back cleanly when CSSStyleDeclaration.getPropertyValue returns undefined for CSS vars', () => {
+  function FakeStyle() {}
+  FakeStyle.prototype = {
+    getPropertyValue: () => undefined,
+    setProperty() {},
+    removeProperty() { return undefined; },
+  };
+  const ctx = runShims({ CSSStyleDeclaration: FakeStyle });
+  const style = new ctx.CSSStyleDeclaration();
+  assert.equal(style.getPropertyValue('--cpu'), '#2dd4bf');
+  assert.equal(style.getPropertyValue('--unknown-var'), '');
+  style.setProperty('--custom', ' #123456 ');
+  assert.equal(style.getPropertyValue('--custom').trim(), '#123456');
+  style.removeProperty('--custom');
+  assert.equal(style.getPropertyValue('--custom'), '');
+});

@@ -127,9 +127,19 @@ test('kitkat JS bundle boots to window.__pbUp === true without Chromium 31+ glob
   };
   StrictEs5RegExp.prototype = HostRegExp.prototype;
 
+  function MockCSSStyleDeclaration() {}
+  MockCSSStyleDeclaration.prototype = {
+    getPropertyValue: () => undefined,
+    setProperty() {},
+    removeProperty() { return undefined; },
+  };
+  const computedStyle = new MockCSSStyleDeclaration();
+
   // Intentionally omit Promise, fetch, AbortController, ResizeObserver, Map, Set, WeakSet, URLSearchParams
-  // and enforce ES5/Chrome-30 RegExp flags
+  // and enforce ES5/Chrome-30 RegExp flags and CSS custom property undefined behavior
   const ctx = {
+    CSSStyleDeclaration: MockCSSStyleDeclaration,
+    getComputedStyle: () => computedStyle,
     RegExp: StrictEs5RegExp,
     window: null,
     self: null,

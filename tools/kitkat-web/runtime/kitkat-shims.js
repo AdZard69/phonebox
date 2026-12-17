@@ -431,6 +431,164 @@
     });
   }
 
+  // 15b. Touch -> PointerEvent bridge for Chromium 30-54 (Pointer Events shipped in Chrome 55)
+  if (typeof root.PointerEvent !== 'function' && doc.createEvent && doc.addEventListener) {
+    if (ep) {
+      if (typeof ep.setPointerCapture !== 'function') ep.setPointerCapture = function () {};
+      if (typeof ep.releasePointerCapture !== 'function') ep.releasePointerCapture = function () {};
+      if (typeof ep.hasPointerCapture !== 'function') ep.hasPointerCapture = function () { return false; };
+      var ptrProps = ['onpointerdown', 'onpointermove', 'onpointerup', 'onpointercancel'];
+      for (var pp = 0; pp < ptrProps.length; pp++) {
+        (function (prop) {
+          if (prop in ep) return;
+          var evName = prop.slice(2);
+          var getStore = function (el) {
+            if (!el.__pbPtr) el.__pbPtr = {};
+            return el.__pbPtr;
+          };
+          Object.defineProperty(ep, prop, {
+            get: function () { return getStore(this)[prop] || null; },
+            set: function (fn) {
+              var s = getStore(this);
+              if (s[prop]) this.removeEventListener(evName, s[prop]);
+              s[prop] = typeof fn === 'function' ? fn : null;
+              if (s[prop]) this.addEventListener(evName, s[prop]);
+            },
+            configurable: true,
+          });
+        })(ptrProps[pp]);
+      }
+    }
+    var touchTargets = {};
+    var emitPointer = function (type, touch, isPrimary, buttons, targetOverride) {
+      var target = targetOverride || (touch && touch.target) || doc.body;
+      if (!target || typeof target.dispatchEvent !== 'function') return;
+      var evt;
+      try {
+        evt = doc.createEvent('Event');
+        evt.initEvent(type, true, true);
+      } catch (_) {
+        return;
+      }
+      evt.pointerId = touch && typeof touch.identifier === 'number' ? touch.identifier : 1;
+      evt.pointerType = 'touch';
+      evt.isPrimary = !!isPrimary;
+      evt.clientX = touch ? touch.clientX : 0;
+      evt.clientY = touch ? touch.clientY : 0;
+      evt.pageX = touch ? touch.pageX : 0;
+      evt.pageY = touch ? touch.pageY : 0;
+      evt.screenX = touch ? touch.screenX : 0;
+      evt.screenY = touch ? touch.screenY : 0;
+      evt.button = type === 'pointerup' || type === 'pointercancel' ? -1 : 0;
+      evt.buttons = buttons;
+      target.dispatchEvent(evt);
+    };
+    doc.addEventListener('touchstart', function (e) {
+      var list = e.changedTouches || [];
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i];
+        var id = t.identifier != null ? t.identifier : 1;
+        touchTargets[id] = t.target;
+        emitPointer('pointerdown', t, !e.touches || e.touches.length <= 1 || i === 0, 1);
+      }
+    }, true);
+    doc.addEventListener('touchmove', function (e) {
+      var list = e.changedTouches || [];
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i];
+        var id = t.identifier != null ? t.identifier : 1;
+        emitPointer('pointermove', t, i === 0, 1, touchTargets[id] || t.target);
+      }
+    }, true);
+    doc.addEventListener('touchend', function (e) {
+      var list = e.changedTouches || [];
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i];
+        var id = t.identifier != null ? t.identifier : 1;
+        var tgt = touchTargets[id] || t.target;
+        delete touchTargets[id];
+        emitPointer('pointerup', t, i === 0, 0, tgt);
+      }
+    }, true);
+    doc.addEventListener('touchcancel', function (e) {
+      var list = e.changedTouches || [];
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i];
+        var id = t.identifier != null ? t.identifier : 1;
+        var tgt = touchTargets[id] || t.target;
+        delete touchTargets[id];
+        emitPointer('pointercancel', t, i === 0, 0, tgt);
+      }
+    }, true);
+  }
+
+  // 16b. CSSStyleDeclaration custom-property (--var) fallback for Chromium 30-48
+  var cssVarDefaults = {
+    '--bg': '#06080b',
+    '--card-rgb': '255, 255, 255',
+    '--card-alpha': '.045',
+    '--card': 'rgba(255, 255, 255, .045)',
+    '--card-hi': 'rgba(255, 255, 255, 0.075)',
+    '--line': 'rgba(255, 255, 255, 0.08)',
+    '--text': '#eef2f6',
+    '--muted': '#8a94a3',
+    '--dim': '#5b6472',
+    '--cpu': '#2dd4bf',
+    '--gpu': '#84cc16',
+    '--ram': '#a78bfa',
+    '--swap': '#f472b6',
+    '--net': '#f59e0b',
+    '--up': '#60a5fa',
+    '--ok': '#22c55e',
+    '--err': '#ef4444',
+    '--warn': '#f59e0b',
+    '--info': '#60a5fa',
+    '--ping': '#38bdf8',
+    '--gputemp': '#f97316',
+    '--hotspot': '#ef4444',
+    '--gpupower': '#facc15',
+    '--gpuclock': '#a78bfa',
+    '--cputemp': '#fb7185',
+    '--cpupower': '#a3e635',
+    '--ambient': '45, 212, 191',
+    '--accent': '#2dd4bf',
+    '--pad-l': '14px',
+    '--pad-r': '14px',
+  };
+  var cssProto = root.CSSStyleDeclaration && root.CSSStyleDeclaration.prototype;
+  if (cssProto && typeof cssProto.getPropertyValue === 'function') {
+    var rawGetProp = cssProto.getPropertyValue;
+    var rawSetProp = cssProto.setProperty;
+    var rawRemoveProp = cssProto.removeProperty;
+    if (typeof rawSetProp === 'function') {
+      cssProto.setProperty = function (prop, value, priority) {
+        if (typeof prop === 'string' && prop.indexOf('--') === 0) {
+          if (!this.__pbVars) this.__pbVars = {};
+          this.__pbVars[prop] = String(value == null ? '' : value);
+        }
+        return rawSetProp.call(this, prop, value, priority);
+      };
+    }
+    if (typeof rawRemoveProp === 'function') {
+      cssProto.removeProperty = function (prop) {
+        var prev = typeof prop === 'string' && this.__pbVars ? this.__pbVars[prop] : undefined;
+        if (typeof prop === 'string' && prop.indexOf('--') === 0 && this.__pbVars) delete this.__pbVars[prop];
+        var res = rawRemoveProp.call(this, prop);
+        return typeof res === 'string' && res ? res : (prev || '');
+      };
+    }
+    cssProto.getPropertyValue = function (prop) {
+      var res = rawGetProp.call(this, prop);
+      if (typeof prop === 'string' && prop.indexOf('--') === 0) {
+        if (typeof res === 'string' && res.trim()) return res;
+        if (this.__pbVars && this.__pbVars[prop] != null) return this.__pbVars[prop];
+        if (Object.prototype.hasOwnProperty.call(cssVarDefaults, prop)) return cssVarDefaults[prop];
+        return '';
+      }
+      return res == null ? '' : res;
+    };
+  }
+
   // 16. CSS Grid fallback helper for Chromium 30/33 (places grid children via absolute % coordinates)
   root.__pbPlaceGridCell = function (el, x, y, w, h, cols, rows) {
     if (root.CSS && root.CSS.supports && root.CSS.supports('display', 'grid')) return false;
