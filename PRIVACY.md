@@ -228,6 +228,15 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   data and pictures), but not the terminal, trackpad, dictation, Home Assistant voice, the computer's sound, the
   clipboard, the phone bridge, the webhook API, pairing or the phone app's update. **Revoke** next to a browser in that
   card ends its access at once; turning the switch off ends every browser's.
+- **Reconnect the phone when the computer starts** (Settings › Phone connection, off by default): the agent puts a script
+  in `/data/local/tmp` on the phone and starts it over adb, with the rights adb has. It reads whether the phone is
+  charging and from what, and can make the USB port detect its other side again; it connects to nothing. Its log there
+  holds times and those states. While it decides or tries, it asks the PhoneBox app to keep the processor on (a wake
+  lock that ends by itself a minute after the last ask; adb's shell can ask for it, no ordinary app can), or Android
+  itself when the app is too old to answer or Android turned the app's lock off, if Android has such a lock; it lets go
+  of what it took when it is done or stopped. The agent notes the phone's serial number in `usb-reconnect.json` next to
+  the config, to stop the script and delete its files when you turn the setting off (at the phone's next connection if
+  it is away).
 - **ADB over Wi-Fi** (Settings › Phone connection › Wi-Fi ADB, Android 11 or later): the agent runs `adb pair` or
   `adb connect` with the IP address and port you enter (an address on your network or Tailscale; host names and internet
   addresses are refused), and adb then talks to the phone's Wireless debugging port. The six-digit pairing code goes to
