@@ -110,6 +110,59 @@ test('the clipboard: the phone\'s text is pasted on the computer, the computer\'
   await expect(view).toHaveClass(/cam-keys-open/);
 });
 
+test('Keys opens the key rows without the phone\'s keyboard: shortcuts, and a modifier tapped twice stays held', async ({ page }) => {
+  const view = await control(page);
+  await view.getByRole('button', { name: 'Keys' }).click();
+  await expect(view).toHaveClass(/cam-combos-open/);
+  // the phone's keyboard stays closed: nothing types, so the picture keeps its room
+  await expect(view.locator('textarea.cam-type')).not.toBeFocused();
+  const keys = view.locator('.cam-keys').first();
+  await keys.getByRole('button', { name: 'Alt+Tab' }).click();
+  await keys.getByRole('button', { name: 'Ctrl+C' }).click();
+  await expect(view.locator('textarea.cam-type')).not.toBeFocused();
+  // Shift twice: held for every arrow until it is tapped again
+  const shift = view.locator('.cam-keys').getByRole('button', { name: 'Shift' });
+  await shift.click();
+  await shift.click();
+  await expect(shift).toHaveClass(/lock/);
+  await view.locator('.cam-keys').getByRole('button', { name: '→' }).click();
+  await view.locator('.cam-keys').getByRole('button', { name: '→' }).click();
+  // a held Shift joins a shortcut: Shift and Alt+Tab goes back
+  await keys.getByRole('button', { name: 'Alt+Tab' }).click();
+  await shift.click();
+  await expect(shift).not.toHaveClass(/on|lock/);
+  await view.locator('.cam-keys').getByRole('button', { name: '→' }).click();
+  await expect.poll(() => page.evaluate(() => window.__typed)).toEqual(['key=tab&mods=alt', 'key=c&mods=ctrl',
+    'key=right&mods=shift', 'key=right&mods=shift', 'key=tab&mods=shift,alt', 'key=right']);
+  // Keyboard takes the same row over with the phone's keyboard; closing it lets a locked key go
+  await shift.click();
+  await shift.click();
+  await view.getByRole('button', { name: 'Keyboard' }).click();
+  await expect(view).not.toHaveClass(/cam-combos-open/);
+  await expect(view.locator('textarea.cam-type')).toBeFocused();
+  await view.getByRole('button', { name: 'Keyboard' }).click();
+  await expect(view).not.toHaveClass(/cam-keys-open/);
+  // a closed row is hidden, so it is opened again to see that nothing is held any more
+  await view.getByRole('button', { name: 'Keys' }).click();
+  await expect(shift).not.toHaveClass(/on|lock/);
+});
+
+test('the rows, the joystick and the picture keep clear of each other, also in a short view with Keys', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('pb-cam-pad', '1'));
+  for (const [width, height] of [[640, 360], [360, 740]]) {
+    const view = await control(page, { width, height });
+    await view.getByRole('button', { name: 'Keys' }).click();
+    const box = await view.boundingBox(), tools = await view.locator('.cam-tools').boundingBox();
+    const pad = await view.locator('.cam-pad').boundingBox();
+    // the joystick is inside the view and above the rows, drawn smaller when it has to be
+    expect(pad.y).toBeGreaterThanOrEqual(box.y);
+    expect(pad.y + pad.height).toBeLessThanOrEqual(tools.y + 1);
+    // the picture's room ends where the rows begin
+    const bottom = await view.locator('.cam-img').first().evaluate((i) => parseFloat(getComputedStyle(i).bottom));
+    expect(Math.abs(bottom - tools.height)).toBeLessThanOrEqual(1);
+  }
+});
+
 test('two fingers spread zoom the picture, and Fit puts it back', async ({ page }) => {
   const view = await control(page);
   const fit = view.getByRole('button', { name: 'Fit' });
