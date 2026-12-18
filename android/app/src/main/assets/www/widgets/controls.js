@@ -239,11 +239,37 @@ function microphoneMuteView(box, heading, options) {
   };
 }
 
-function audioView(box, options, mode) {
+function chooseAppOutput(box, row, outputs, widget) {
+  const dialog = h('dialog', 'session-panel deck-app-output-picker');
+  const heading = h('strong', null, row.item.name);
+  dialog.setAttribute('aria-label', t('w.appOutput'));
+  const close = button('', () => dialog.close(), t('w.appOutputClose'));
+  close.replaceChildren(icon('x'));
+  const choices = outputs.map(device => button(device.name, async () => {
+    dialog.close();
+    row.route.disabled = true;
+    try {
+      await deckCommand('route-application', { id: row.item.id, output: device.id, widget });
+      toast(t('w.appRoutingRequested'));
+    } catch (error) {
+      toast(t('w.appRoutingFailed'), 'err');
+    } finally {
+      row.route.disabled = false;
+    }
+  }));
+  dialog.append(h('div', 'session-panel-head', heading, close), h('div', 'deck-app-output-options', ...choices));
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  box.append(dialog);
+  dialog.showModal();
+}
+
+function audioView(box, options, mode, widget) {
   const bigMic = mode === 'mic' && options.layout === 'big';
   const root = h('div', `deck-list ${options.layout === 'vertical' ? 'deck-vertical' : ''}${bigMic ? ' deck-mic-big-list' : ''}`);
   box.append(root);
   const rows = new Map();
+  const routeEnabled = mode === 'apps' && options.routeOutput === true;
+  let outputs = [];
   return data => {
     if (!data.audio?.available) { empty(root, data.audio?.error || tp('Audio is unavailable on this computer')); return; }
     let items = mode === 'apps' || mode === 'app' ? data.audio.sessions || [] : data.audio.devices || [];
@@ -252,6 +278,7 @@ function audioView(box, options, mode) {
     if (mode !== 'mic' && options.device) items = items.filter(d => pickedDevice(d, options.device, data.audio.devices || []));
     if (options.application) { const want = options.application.toLowerCase(); items = items.filter(d => [d.name, d.processName].some(n => n?.toLowerCase().includes(want))); }
     if (mode === 'balance') items = items.filter(d => d.direction === 'output' && d.channels >= 2 && (options.device || d.default));
+    outputs = routeEnabled && data.canRouteApplications ? data.audio.devices.filter(d => d.direction === 'output') : [];
     if (!items.length) {
       empty(root, (onlyOnWindows(data) || missingOnMac(data, mode)) && WINDOWS_ONLY[mode] ? WINDOWS_ONLY[mode]()
         : mode === 'app' ? tp('Start the selected application and play audio') : tp('No matching audio devices'));
@@ -271,12 +298,19 @@ function audioView(box, options, mode) {
         const mute = button('', () => deckCommand(kind, { id: item.id, muted: !row.item.muted }), 'Mute ' + item.name);
         mute.classList.add(bigMic ? 'deck-mic-big-mute' : 'deck-mute');
         const balance = [];
+        let route = null;
         if (bigMic) {
           controls.input.classList.add('deck-mic-big-slider');
           const fader = h('div', 'deck-mic-big-fader', controls.input, controls.number);
           el.append(h('div', 'deck-mic-big-controls', fader, mute), signal);
         } else {
-          el.append(name, signal);
+          if (routeEnabled) {
+            route = button('', () => chooseAppOutput(box, row, outputs, widget));
+            route.classList.add('deck-app-output');
+            route.setAttribute('aria-haspopup', 'dialog');
+            el.append(h('div', 'deck-app-output-head', name, route));
+          } else el.append(name);
+          el.append(signal);
         }
         if (mode === 'balance') {
           const left = slider(tp('Left channel'), value => deckCommand('device', { id: item.id, op: 'left', value }));
@@ -285,9 +319,17 @@ function audioView(box, options, mode) {
           balance.push(left, right);
           el.append(h('label', '', 'L', left.input, left.number), h('label', '', 'R', right.input, right.number));
         } else if (!bigMic && mode !== 'meter') el.append(controls.input, h('div', 'deck-channel-foot', controls.number, mute));
-        row = { el, name, signal, controls, mute, item, balance }; rows.set(item.id, row);
+        row = { el, name, signal, controls, mute, item, balance, route }; rows.set(item.id, row);
       }
       row.item = item; if (row.name) row.name.textContent = item.name;
+      if (row.route) {
+        row.route.hidden = !outputs.length || item.pid <= 0;
+        const observed = (item.outputDeviceIds || [item.deviceId]).map(id =>
+          outputs.find(device => device.id === id)?.name || t('w.appOutputUnknown'));
+        row.route.textContent = [...new Set(observed)].join(', ');
+        row.route.setAttribute('aria-label', t('w.appOutput') + ': ' + item.name);
+        row.route.title = row.route.textContent;
+      }
       row.controls.set(item.volume);
       const muteAction = item.muted ? t('w.unmute') : t('w.mute');
       row.mute.replaceChildren(icon(item.muted ? 'volume-x' : 'volume-2'));
@@ -1152,7 +1194,8 @@ export function registerDeckWidget(type, title, mode = type) {
       }
       let render = null, component = null, alive = true, loading = false;
       if (muteOnly) render = microphoneMuteView(box, heading, o);
-      else if (['apps', 'app', 'mic', 'output', 'balance', 'meter'].includes(mode)) render = audioView(box, audioOptions, mode);
+      else if (['apps', 'app', 'mic', 'output', 'balance', 'meter'].includes(mode))
+        render = audioView(box, audioOptions, mode, `${page.id}/${w.id}`);
       else if (mode === 'equalizer') render = equalizerView(box, o);
       else if(mode === 'external-mixer')render=mixerView(box,o);
       else if (mode === 'inputs' || mode === 'outputs') render = chooser(box, o, mode === 'inputs' ? 'input' : 'output');

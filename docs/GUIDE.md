@@ -66,6 +66,8 @@ settings screen. OBS needs obs-websocket and widget control permission. Applicat
 SoundVolumeView executable on Windows and `pactl` on Linux; virtual-mixer controls use the installed Voicemeeter Remote DLL. MIDI requires an
 output port. Missing integrations display their setup state. See the [setup and platform guide](CONTROL-DECK.md).
 
+In **Application mixer**, turn on **Let the phone choose each app's output**, then tap an app's current output to choose another. The row follows the outputs the app is actually using.
+
 ## Pages & templates
 
 Every page is a 12 × 6 grid. Start a page from one of the 35 templates (or from scratch) and change anything.

@@ -161,6 +161,7 @@ public sealed partial class ControlDeck : BackgroundService
                 {
                     Id = "application:" + group.Key,
                     Peak = group.Max(s => s.Peak),
+                    OutputDeviceIds = group.Select(s => s.DeviceId).Distinct(StringComparer.Ordinal).ToArray(),
                 };
             })
             .ToArray();
@@ -258,6 +259,7 @@ public sealed partial class ControlDeck : BackgroundService
         return new
         {
             platform = AppPaths.Os, audio = AudioForPhone(wantLevels: levels && LevelsAllowed()), media, mediaError,
+            canRouteApplications = RouteAudioUnavailable(_native.CanRouteApplications, c.Controls.MixerExecutable) is null,
             // a level read while a brightness widget was shown is not passed on once none is (the settings as they are
             // now, not as they were before the media await above)
             monitors = BrightnessShown(_config.Get()) ? _monitors : _monitors.Select(m => m with { Brightness = null }).ToArray(),
@@ -319,7 +321,8 @@ public sealed partial class ControlDeck : BackgroundService
 
     public string TaskOutput(string id) => _tasks.Output(id);
 
-    public async Task<DeckResult> Act(string kind, string? id, string? op, int? value, bool? muted, string? lease, CancellationToken ct)
+    public async Task<DeckResult> Act(string kind, string? id, string? op, int? value, bool? muted, string? lease,
+        CancellationToken ct, string? output = null, string? widget = null, string? deviceId = null)
     {
         id ??= ""; op ??= "";
         if (id.Length > 2048 || op.Length > 64 || lease?.Length > 64) return new(false, "Invalid control request");
@@ -328,6 +331,8 @@ public sealed partial class ControlDeck : BackgroundService
             bool ok;
             switch (kind)
             {
+                case "route-application":
+                    return await RouteMixerApplication(id, output, widget, deviceId, ct);
                 case "device":
                     if (value is null && muted is null) return new(false, "Choose a volume or mute state");
                     if (!Audio().Devices.Any(d => d.Id == id && d.CanControl) || value is < 0 or > 100) return new(false, "Audio device is unavailable");
@@ -738,7 +743,7 @@ public sealed partial class ControlDeck : BackgroundService
                     if (res.Ok) StopAllRadios(clearLast: true);
                     return res;
                 }, ct);
-            case "audio-route": return await RouteAudio(action, ct);
+            case "audio-route": return await RouteAudio(action.Target, action.Device, ct, action.Id);
             case "mixer": case "mixer-mute": return MixerAction(action, value);
             default:
                 var ok = await _native.PlatformAction(action.Kind, action.Target, action.Argument, value ?? action.Value, ct);

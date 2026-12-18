@@ -672,7 +672,9 @@
       : macDeckAudio() ? { ...deck.audio, sessions: [], devices: [...deck.audio.devices.map(d => ({ ...d, peak: 0, channels: 1, channelVolumes: null })),
         { ...macDisplay }] }
       : deck.audio;
-    return { ...deck, platform: window.__demoOs || deck.platform, audio: deckAudio, allowListening: !!controls.allowListening, allowPower: !!controls.allowPower,
+    const platform = window.__demoOs || deck.platform;
+    const canRouteApplications = platform === 'windows' || (platform === 'linux' && !!window.__demoPulse && deckAudio.available);
+    return { ...deck, platform, audio: deckAudio, canRouteApplications, allowListening: !!controls.allowListening, allowPower: !!controls.allowPower,
       // ControlDeck.Describe / DescribeShortcut: ids, labels and kinds only
       actions: (controls.actions || []).filter((a) => a.enabled !== false).map((a) => ({ id: a.id, name: a.label, kind: a.kind, state: actionState[a.id] ?? (/^(app|project|shortcut|focus)$/.test(a.kind) ? (c.shortcuts.some((x) => x.id === a.target) ? 'Ready' : 'Shortcut is missing') : null),
         available: !/^(app|project|shortcut|focus)$/.test(a.kind) || c.shortcuts.some((x) => x.id === a.target) })),
@@ -762,6 +764,16 @@
   async function controlCommand(kind, q) {
     const id = q.get('id'), op = q.get('op'), value = q.has('value') ? +q.get('value') : null;
     const c = await config();
+    if (kind === 'route-application') {
+      const mixer = panelWidget(c, q.get('widget'), 'audio-mixer');
+      if (mixer?.options?.routeOutput !== true) return { ok: false, error: 'Application output selection is off' };
+      const state = await deckState(), output = q.get('output');
+      const app = state.audio.sessions.find((s) => s.id === id && s.pid > 0);
+      if (!state.canRouteApplications || !app || !state.audio.devices.some((d) => d.id === output && d.direction === 'output'))
+        return { ok: false, error: 'Choose an application and an active output device' };
+      app.deviceId = output;
+      return { ok: true };
+    }
     if (kind === 'device' || kind === 'session') {
       // the first output follows the computer's volume (/api/volume, the mute key): start from its current state, so a
       // mute-only command keeps the volume and a volume-only one keeps the mute
