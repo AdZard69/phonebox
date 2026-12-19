@@ -1522,6 +1522,13 @@ public sealed class PhoneMicConfig
     public string? ServerPath { get; set; }
     /// <summary>Starts muted (the phone's Control Deck button toggles it while the agent runs).</summary>
     public bool StartMuted { get; set; }
+    /// <summary>
+    /// Records from the Bluetooth headset connected to the phone: while the mic is on and not muted, the PhoneBox app
+    /// holds the headset's call link, and a source that cannot reach it is replaced (see <see cref="ScrcpyAudio.EffectiveSource"/>).
+    /// A malformed value reads as off: the default converter would reject the whole file and keep the previous settings.
+    /// </summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Bluetooth { get; set; }
 }
 
 public sealed class ObsConfig
