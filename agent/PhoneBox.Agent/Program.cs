@@ -53,6 +53,11 @@ if (!firstInstance)
 // owns. A tree kill can leave a stopped child in it, and the kernel then sends SIGHUP to the whole group.
 using var hangupGuard = OperatingSystem.IsWindows() ? null : HangupGuard.Install(HangupGuard.HasTerminal());
 
+// before the defaults are written: only a file an earlier start left behind can say the install predates the trusted
+// USB phones (UsbTrust.Migrate)
+var configExisted = File.Exists(configPath);
+// and only one an earlier agent ran with (it writes the Wi-Fi key at every start) opens the short window after the update
+var configRanBefore = UsbTrust.RanBefore(configPath);
 if (!args.Contains("--config")) AppPaths.EnsureConfig();
 AppPaths.RestrictConfig(configPath);
 var configStore = new ConfigStore(configPath, ConfigStore.DefaultStatInterval);
@@ -73,6 +78,8 @@ var usb = new UsbLink(usbPort, Lan.Fingerprint(usbCert));
 usb.UseDevicesFile(Path.Combine(configDir, "usb-phones.json"));
 // USB serials of disconnected phones stay refused across restarts (Allow in Settings clears them)
 usb.UseBlockedFile(Path.Combine(configDir, "blocked-usb.json"), id => configStore.Get().IsPhoneBlocked(id));
+// a phone on the cable registers a key only once trusted on this computer (Settings › Phone connection › Trust, UsbTrust)
+usb.Trusted = serial => UsbTrust.IsTrusted(configStore.Get(), serial);
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -84,7 +91,10 @@ builder.WebHost.ConfigureKestrel(k =>
     // a dictation travels in the query (the phone's transport sends no request bodies): 1000 characters of any script,
     // percent-encoded, fit in 16 KB
     k.Limits.MaxRequestLineSize = 16 * 1024;
-    k.Listen(IPAddress.Loopback, Port);
+    // every account on this computer shares 127.0.0.1: a connection from another account's program is closed before
+    // any HTTP is read (LocalPeer)
+    k.Listen(IPAddress.Loopback, Port, l => l.Use(LocalPeer.Gate(
+        () => l.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("PhoneBox.Agent.LocalPeer"))));
     // USB: the end of the phone's adb reverse tunnel, on a port of its own, over TLS the app pins, with the app's key
     k.Listen(IPAddress.Loopback, usb.Port, l => l.UseHttps(usbCert));
     // Wi-Fi / Tailscale: HTTPS with a pinned self-signed certificate, token required (see Lan.cs).
@@ -182,6 +192,8 @@ AddMonitor<GitHubMonitor>(builder.Services);
 AddMonitor<PingMonitor>(builder.Services);
 AddMonitor<ClipboardHistory>(builder.Services);
 builder.Services.AddSingleton<AdbAutoConnect>();
+// which phones on the USB cable the agent may set up (Settings › Phone connection › Trust)
+builder.Services.AddSingleton<UsbTrust>();
 AddMonitor<AdbReverse>(builder.Services);
 AddMonitor<SessionLockMonitor>(builder.Services);
 AddMonitor<UpdateService>(builder.Services);
@@ -221,6 +233,12 @@ builder.Services.AddSingleton(sp => new HostFailure(() => sp.GetServices<IHosted
 builder.Services.AddHostedService(sp => sp.GetRequiredService<HostFailure>());
 
 var app = builder.Build();
+
+// The first start of a version with trusted USB phones keeps the phones the agent already used, and, for a moment, those
+// on the cable now (see UsbTrust.Migrate); before any adb round can run
+if (UsbTrust.Migrate(configStore, configExisted, configRanBefore, usb.KnownSerials.Concat(UsbTrust.RememberedSerials(configDir)), usb.IsSerialBlocked,
+        app.Services.GetRequiredService<ILogger<UsbTrust>>()))
+    app.Services.GetRequiredService<UsbTrust>().StartGrace();
 
 // Spectrum bars in Now playing mode follow the shown player's own sound (ControlDeck maps it to its processes or, on Linux, its streams)
 {
@@ -277,8 +295,6 @@ app.MapPost("/api/controls/command/{kind}", async (string kind, string? id, stri
     string? lease, string? output, string? widget, HttpRequest req, ControlDeck deck, CancellationToken ct) =>
     Results.Json(await deck.Act(kind, id, op, value, muted, lease, ct, output, widget,
         req.Headers["X-PhoneBox-Device"].ToString())));
-app.MapGet("/api/controls/listen", async (HttpRequest req, HttpResponse response, string? widget, ControlDeck deck, CancellationToken ct) =>
-    await deck.Listen(req.Headers["X-PhoneBox-Device"].ToString(), widget, response, ct));
 app.MapPost("/api/controls/capture", (ControlDeck deck) => Results.Json(deck.CaptureProfile()));
 app.MapGet("/api/controls/task-output/{id}", (string id, ControlDeck deck) => Results.Text(deck.TaskOutput(id), "text/plain"));
 app.MapGet("/api/controls/radio-logo", async (string? id, ControlDeck deck, HttpContext ctx, CancellationToken ct) =>
@@ -435,6 +451,16 @@ app.Map("/api/trackpad", (HttpContext ctx, IHostApplicationLifetime life) =>
         ctx.Request.Headers["X-PhoneBox-Device"].ToString());
     bool StillAuthorized() => port == Port || gate.PhoneAllowed(port, https, method, path, origin, auth, deviceId);
     return TrackpadHandler.HandleEndpoint(ctx, StillAuthorized, life.ApplicationStopping, RouteOf(ctx.Request));
+});
+
+app.MapGet("/api/controls/listen", async (HttpRequest req, HttpResponse response, string? widget, ControlDeck deck, CancellationToken ct) =>
+{
+    // a long stream: the gate only saw the request start, so a key revoked or Wi-Fi access turned off meanwhile ends it
+    var (port, https, method, path, origin, auth, deviceId) = (
+        req.HttpContext.Connection.LocalPort, req.IsHttps, req.Method, req.Path,
+        req.Headers.Origin.ToString(), req.Headers.Authorization.ToString(), req.Headers["X-PhoneBox-Device"].ToString());
+    bool StillAuthorized() => port == Port || gate.PhoneAllowed(port, https, method, path, origin, auth, deviceId);
+    await deck.Listen(deviceId, widget, response, ct, StillAuthorized);
 });
 
 // ---------------------------------------------------------------- Wi-Fi pairing (local / USB only)
@@ -637,6 +663,10 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     // Keep the configured ones if that redacted (or older) client sends them back as missing/null.
     if (SettingsSecrets.Keep(proposed, current, body))
         body = JsonSerializer.Serialize(proposed, ConfigStore.WriteOpts);
+    // the trusted USB phones change only through Trust (UsbTrustApi): a save from a page that loaded them earlier, or from a
+    // script that leaves them out, keeps them as they are
+    if (UsbTrustApi.KeepTrusted(proposed, current))
+        body = JsonSerializer.Serialize(proposed, ConfigStore.WriteOpts);
     // after the stored keys are back in: a webhook key equal to a Wi-Fi key that was left out counts too
     if (LanKeysShared(body))
         return Results.BadRequest(new { error = "The Wi-Fi key and the webhook key must be different: make a new key for one of them" });
@@ -804,6 +834,8 @@ app.MapGet("/api/info", (AdbReverse adb, ConfigStore cfg, SystemMonitor monitor,
     // one entry per phone with its name (the name set on the phone, else its model), read in the background (#951)
     deviceEntries = adb.DeviceEntries().Select(e => new { serial = e.Serial, serials = e.Serials, name = e.Name, model = e.Model, hw = e.Hw }),
     unauthorized = adb.Unauthorized,
+    // USB phones that wait for Trust on this computer, with the name and model they report (shown as plain text)
+    untrusted = adb.UntrustedEntries().Select(e => new { serial = e.Serial, name = e.Name, model = e.Model }),
     // the phones remembered for Wi-Fi ADB, each with how its automatic reconnect is doing
     wifiAdb = wifiAdb.Snapshot(),
     appMissing = adb.MissingApp,
@@ -863,6 +895,8 @@ app.MapPost("/api/phone/open", async (AdbReverse adb) => { await adb.OpenPanelAs
 // Lan.AllowedOverLan or the USB link's list, and the filter answers 404 on any other port as well. GET /api/plugin (the
 // bundle of a plugin that is on and used) is the one route the phone's ports serve.
 PluginApi.Map(app, Port);
+// Trust and Ignore for a USB phone that waits (Settings › Phone connection): the local port only
+UsbTrustApi.Map(app, Port);
 // read the plugin folders at start, so a plugin changed while the agent was stopped is switched off now
 _ = app.Services.GetRequiredService<PluginStore>();
 
@@ -1527,7 +1561,8 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
     var streamBrowser = BrowserPanel.Request.From(ctx.Request);
     bool StillAuthorized() => streamPort == Port || gate.PhoneAllowed(streamPort, streamHttps, streamMethod, streamPath, streamOrigin, streamAuth, streamDeviceId)
         || gate.BrowserAllowed(streamPort, streamHttps, streamBrowser);
-    var isPhone = ctx.Request.Headers.ContainsKey("X-PhoneBox-App");
+    // the phone app on a phone port with its key: the app's header alone could come from anything on this computer
+    var isPhone = RequestGate.FromPhone(ctx) && ctx.Request.Headers.ContainsKey("X-PhoneBox-App");
     var device = ctx.Request.Headers["X-PhoneBox-Device"].ToString();
     var isIos = RequestGate.IsIosApp(ctx.Request.Headers);
     var via = ctx.Connection.LocalPort == usb.Port ? "USB" : ctx.Connection.LocalPort == Port ? "local" : "Wi-Fi";
@@ -1909,8 +1944,7 @@ app.MapDelete("/api/pi/hook", (ConfigStore cfg) => PiHook.ConfigureAll(false, Po
 // whose clock drifts neither locks a card early nor rings one back after it is gone.
 app.MapGet("/api/approvals", (ApprovalStore a) =>
     Results.Json(new { items = a.Snapshot(), now = a.AgentNow() }));
-app.MapPost("/api/approvals/{id}", (string id, string decision, string? value, ApprovalStore a) =>
-    a.Decide(id, decision, value) ? Results.Ok() : Results.NotFound());
+ApprovalApi.Map(app, gate); // decided from the phone's ports only
 
 // Spectrum bars widget: each call keeps audio capture running for a few seconds and returns the latest bands
 // (the live stream also sends them as "spectrum" events; panels without the stream poll this instead).

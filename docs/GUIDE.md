@@ -1308,7 +1308,8 @@ where Claude Code has been used (its home has a `~/.claude` folder); the setting
 before you press it. PhoneBox remembers the distros it installed to, so *Remove hook* still takes the hooks off there
 after WSL watching is turned off (once the distro runs: a stopped distro is never started for it). With WSL watching
 off and no hook installed in a distro, the settings page does not look into WSL at all. The hooks reach the agent on
-`127.0.0.1`, which works when WSL shares the loopback with Windows (`networkingMode=mirrored` in `.wslconfig`);
+`127.0.0.1`, which works when WSL shares the loopback with Windows (`networkingMode=mirrored` in `.wslconfig`; the
+agent reads that file too and lets a connection from WSL through only with that setting there);
 otherwise they fail and Claude Code asks in the terminal as usual (the settings say so under the button); `curl`
 must be installed in the distro. Start the distro before you press *Install hook*. If the hook is already installed
 on Windows when you turn WSL watching on, the button shows *Remove hook*: press it, then *Install hook*, so the
@@ -1560,7 +1561,9 @@ the answer is logged or kept.
 
 ## Webhooks
 
-The agent accepts data as well as serving it, so anything that can make an HTTP request can put things on the panel:
+On Windows and Linux the local port answers only programs of your own account: a connection from another account's
+program on the same computer is closed unanswered (see [SECURITY.md](../SECURITY.md)). The agent accepts data as well
+as serving it, so anything of yours that can make an HTTP request can put things on the panel:
 
 ```sh
 curl -X POST http://127.0.0.1:8765/api/push/temperature -d 21.5                     # shown by a "Pushed value" widget with key "temperature"
@@ -1795,6 +1798,10 @@ Bytes are hexadecimal, offsets start at zero and unspecified bytes are zero.
   panel's own origin (Origin and Sec-Fetch-Site are checked; `Origin: null` is refused) and at one of this computer's
   addresses or names (no DNS rebinding). A browser reaches less than the phone: no terminal, trackpad, dictation,
   clipboard, webhook, pairing or app-update paths. See [Browser panel](#browser-panel-any-phone-tablet-or-computer).
+- A phone on the **USB cable** is used only after you trust it on this computer (**Trust** in the settings page or
+  **Phone to use**): someone who plugs a phone of their own into the computer for a moment gets nothing, not even the
+  Wi-Fi pairing data. Trust and Ignore answer on the local port only, never to a phone. See
+  [Connect the phone](SETUP.md#2-connect-the-phone).
 - The phone only ever sends a shortcut **id** (and, for a key that takes one, a number the agent checks and writes
   out itself); commands are defined on the PC. Command widgets work the same way:
   the phone asks for a widget's output and never sees the command.
