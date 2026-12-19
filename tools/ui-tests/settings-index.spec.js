@@ -139,6 +139,68 @@ test('the device batteries row is on when any of its readers is on', async ({ pa
   await expect(page.locator('#nav a[data-slug="deviceBatteries"] .st')).toHaveText('Off');
 });
 
+test('battery care that can switch nothing asks for setup instead of reading On', async ({ page }) => {
+  const shortcuts = [{ id: 'usb-on', label: 'USB on', cmd: 'uhubctl', args: '-a on' }, { id: 'usb-off', label: 'USB off', cmd: 'uhubctl', args: '-a off' },
+    { id: 'tools', label: 'Tools', subPage: 'tools' }]; // the last key only opens a sub page on the phone
+  const row = page.locator('#nav a[data-slug="battery"] .st');
+  const message = page.locator('#chargeSetup');
+  const open = async (charge, homeAssistant) => {
+    await seed(page, { ...seeded, shortcuts, homeAssistant, charge: { enabled: true, min: 50, max: 80, method: 'ha', ...charge } });
+    await page.goto('/settings/#s/device/battery');
+    await page.reload(); // the same address only changes the hash, and the page would keep the previous config
+  };
+  const ha = { url: 'http://ha.local:8123', token: 'long-lived-token' };
+  await open({}, ha);
+  await expect(row).toHaveText('Needs setup');
+  await expect(message).toBeVisible();
+  // naming the switch is enough, without a save or a reload
+  await page.locator('[data-bind="charge.entity"]').fill('switch.phone_charger');
+  await expect(row).toHaveText('On');
+  await expect(message).toBeHidden();
+
+  // what the agent or Home Assistant would refuse switches nothing either
+  for (const [charge, homeAssistant, why] of [
+    [{ entity: 'switch.phone_charger' }, { url: null, token: null }, 'a switch, but no Home Assistant to ask'],
+    [{ entity: 'switch.phone_charger' }, { ...ha, url: 'ha.local:8123' }, 'an address without http:// or https://'],
+    [{ entity: 'switch.phone_charger' }, { ...ha, token: ' ' }, 'no token: Home Assistant refuses every call'],
+    [{ entity: 'switch' }, ha, 'not an entity id'],
+    [{ method: 'shortcuts', onShortcut: 'usb-on', offShortcut: 'deleted' }, {}, 'a shortcut that is gone'],
+    [{ method: 'shortcuts', onShortcut: 'usb-on', offShortcut: 'tools' }, {}, 'a key that runs no command'],
+  ]) {
+    await open(charge, homeAssistant);
+    await expect(row, why).toHaveText('Needs setup');
+  }
+  // the agent takes a link-local IPv6 address with its zone id, which the browser's URL parser refuses
+  await open({ entity: 'switch.phone_charger' }, { ...ha, url: 'http://[fe80::1%12]:8123' });
+  await expect(row).toHaveText('On');
+  await open({ method: 'shortcuts', onShortcut: 'usb-on', offShortcut: 'usb-off' }, {});
+  await expect(row).toHaveText('On');
+  await open({ enabled: false }, {});
+  await expect(row).toHaveText('Off');
+  await expect(message).toBeHidden();
+});
+
+test("the agent's battery error comes back as soon as an edit names what was missing, without waiting for a poll", async ({ page }) => {
+  // the demo agent never fails a switch: answer like one whose battery care has no switch entity yet, or not at all
+  await page.addInitScript(() => {
+    const wrap = (inner) => (url, opts) => !String(url).endsWith('/api/charge') ? inner(url, opts)
+      : window.__chargeDown ? Promise.reject(new TypeError('Failed to fetch'))
+      : Promise.resolve(new Response(JSON.stringify({ phone: null, power: null, switchedAt: null, error: 'no Home Assistant switch set' }), { status: 200 }));
+    let current = wrap(window.fetch);
+    Object.defineProperty(window, 'fetch', { configurable: true, get: () => current, set: (f) => { current = wrap(f); } });
+  });
+  await seed(page, { ...seeded, homeAssistant: { url: 'http://ha.local:8123', token: 'long-lived-token' }, charge: { enabled: true, min: 50, max: 80, method: 'ha' } });
+  await page.goto('/settings/#s/device/battery');
+  const state = page.locator('#chargeState');
+  await page.evaluate(() => pollCharge());
+  await expect(state).toHaveText('No report from the phone yet'); // the card's own line says what is missing
+  await page.evaluate(() => { window.__chargeDown = true; }); // from here only an edit can redraw the line
+  await page.locator('[data-bind="charge.entity"]').fill('switch.phone_charger');
+  await expect(state).toHaveText('No report from the phone yet · no Home Assistant switch set');
+  await page.locator('[data-bind="charge.entity"]').fill('');
+  await expect(state).toHaveText('No report from the phone yet');
+});
+
 test('the index label follows an edit without a reload', async ({ page }) => {
   await seed(page, seeded);
   await page.goto('/settings/#s/device/night');
@@ -633,7 +695,7 @@ test('the index prints a value only for the paths it allows', async ({ page }) =
   const weather = rows.find((r) => r.path === 'weather.city');
   expect(weather, 'the weather card must be in the index').toBeTruthy();
   expect(weather.text, 'the path the list allows must print its value').not.toBe('');
-  for (const row of rows.filter((r) => r.text && !['On', 'Off', 'Not set'].includes(r.text))) {
+  for (const row of rows.filter((r) => r.text && !['On', 'Off', 'Not set', 'Needs setup'].includes(r.text))) {
     expect(allowed, row.slug + ' prints "' + row.text + '" and its path is not in the list').toContain(row.path);
   }
 });
