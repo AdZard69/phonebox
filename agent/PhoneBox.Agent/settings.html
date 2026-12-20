@@ -329,6 +329,14 @@ table.items td.val { font-family: Consolas, monospace; font-size: 12px; max-widt
 .console-row textarea { font-family: ui-monospace, Consolas, monospace; }
 .console-dial { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cdir-row { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.cdir-row-quota { grid-template-columns: 160px minmax(0, 1fr) auto auto; }
+.cdir-row-quota .check { margin-inline-end: 0; }
+/* narrow: the folder keeps its width, the checkbox takes a line of its own under the two fields */
+@media (max-width: 700px) {
+  .cdir-row-quota { grid-template-columns: 160px minmax(0, 1fr) auto; }
+  .cdir-row-quota > .btn { grid-column: 3; grid-row: 1; }
+  .cdir-row-quota > .check { grid-column: 1 / 3; grid-row: 2; }
+}
 .qacct-row { display: grid; grid-template-columns: 130px 130px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
 .cal-row input[type=color] { width: 44px; height: 34px; padding: 2px; }
 @media (max-width: 700px) { .cal-row { grid-template-columns: 1fr 44px auto; } .feed-row { grid-template-columns: 1fr 1fr auto; } .cam-row { grid-template-columns: 1fr 80px 80px auto; } .cal-row .cal-url { grid-column: 1 / -1; grid-row: 2; } .qacct-row { grid-template-columns: 1fr 1fr auto; } .qacct-row input[type=password] { grid-column: 1 / -1; grid-row: 2; } }
@@ -2068,6 +2076,7 @@ codex</pre>
 <script src="../panel/locale-zz-new-year.js"></script>
 <script src="../panel/locale-zz-battery-setup.js"></script>
 <script src="../panel/locale-zz-worldclock.js"></script>
+<script src="../panel/locale-zz-extra-folder-quota.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/translation-notes.js"></script>
 <script src="../panel/appearance.js"></script>
@@ -6716,9 +6725,13 @@ function renderClaudeHookTargets(targets) {
 // Extra Claude Code accounts: blank rows are dropped by the agent when saving
 function renderClaudeDirs() {
   const dirs = cfg.claude.extraCredentialDirs ??= [];
-  $('claudeDirList').replaceChildren(...dirs.map((d, i) => h('div', { class: 'cdir-row' },
+  $('claudeDirList').replaceChildren(...dirs.map((d, i) => h('div', { class: 'cdir-row cdir-row-quota' },
     h('input', { type: 'text', value: d.label || '', placeholder: 'work', maxlength: '20', oninput: (e) => { d.label = e.target.value; changed(); } }),
     h('input', { type: 'text', value: d.dir || '', placeholder: '~/.claude-work', spellcheck: 'false', oninput: (e) => { d.dir = e.target.value.trim(); changed(); } }),
+    // a folder that is no sign-in of its own (a copy of another machine's session files) gets no quota card; only written when ticked
+    h('label', { class: 'check', title: t('s.claude.noQuotaHint') },
+      h('input', { type: 'checkbox', checked: !!d.noQuota, onchange: (e) => { if (e.target.checked) d.noQuota = true; else delete d.noQuota; changed(); } }),
+      h('span', {}, t('s.claude.noQuota'))),
     h('button', { class: 'btn sm danger', onclick: () => { dirs.splice(i, 1); renderClaudeDirs(); changed(); } }, t('s.js.remove')))));
   $('claudeDirAdd').hidden = dirs.length >= 10;
 }

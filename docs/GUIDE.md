@@ -1316,6 +1316,10 @@ hook* also write the `settings.json` of each of those folders that exists, with 
 those files under the button before you press it, and a folder that doesn't exist is skipped, never created. Remove
 the hook before you delete an account: *Remove hook* only reaches the folders still in the list.
 
+Tick **No quota card** on a folder's row to keep it out of the AI quotas cards: its sessions are still shown, and
+nothing is asked for its quota. It suits a folder that holds no sign-in of its own, such as a copy of another machine's
+Claude Code session files.
+
 Claude Code inside WSL reads its hooks from the distro's own `~/.claude/settings.json`. With **Also watch Claude Code in
 WSL** on, *Install hook* writes the same hooks there too (with `curl` instead of `curl.exe`), in each running distro
 where Claude Code has been used (its home has a `~/.claude` folder); the settings list those files under the button
