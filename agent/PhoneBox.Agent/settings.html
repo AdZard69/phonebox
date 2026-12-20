@@ -6759,6 +6759,7 @@ const tl = (s) => (window.PhoneBoxI18n?.tc ? window.PhoneBoxI18n.tc(s) : s);
 const TRIGGERS = {
   'session-waiting': { label: 'an AI session needs me', match: 'any project (or: api|docs, codex)' },
   'session-busy': { label: 'an AI session is working', match: 'any project (or: api|docs, codex)' },
+  'session-ended': { labelKey: 's.r.sn.c.session-ended', matchKey: 's.r.endedMatch' },
   'media-playing': { label: 'music or video plays', match: 'any app (or: Spotify|Music)' },
   'process-running': { label: 'an app is running', match: 'zoom|Teams|obs64' },
   'app-in-front': { label: 'an app is in front', match: 'Code|obs64|Safari' },
@@ -6856,7 +6857,9 @@ function ruleReleaseProblem(c) {
 const ruleHold = (r) => r.holdSec || (hasDiscordEvent(r) ? 30 : 0);
 const hasDiscordEvent = (c) => ruleUses(c, 'discord-joined') || ruleUses(c, 'discord-left');
 function ruleCard(r, i) {
-  const pulse = hasDiscordEvent(r);
+  // a turn's end is an event like a Discord one: it acts at once, so no "for" wait and no night
+  // screen (the agent refuses a rule that has either)
+  const pulse = hasDiscordEvent(r) || ruleUses(r, 'session-ended');
   const { night, ...instantActions } = ACTIONS;
   const set = (k, v, rerender = false) => { r[k] = v; changed(); if (rerender) renderRules(); };
   const sel = (value, options, onchange) => h('select', { onchange: (e) => onchange(e.target.value) },
@@ -6907,12 +6910,18 @@ function ruleCard(r, i) {
     if (!trig.valueFirst) cond.push(...valueBox());
     return cond;
   };
-  const notBox = (c) => hasDiscordEvent(c) ? null : h('label', { class: 'check rnot', title: t('s.r.notHint') },
+  // a turn's end cannot be negated: the agent refuses the rule, so the editor hides the box
+  const notBox = (c) => hasDiscordEvent(c) || ruleUses(c, 'session-ended') ? null : h('label', { class: 'check rnot', title: t('s.r.notHint') },
     h('input', { type: 'checkbox', checked: c.not === true, onchange: (e) => { if (e.target.checked) c.not = true; else delete c.not; changed(); } }), t('s.r.not'));
   const trigSel = (c) => sel(c.when, TRIGGERS, (v) => { c.match = null; c.value = null; c.releaseArg = null; c.when = v;
-    if (hasDiscordEvent(r)) {
+    if (v === 'session-ended') {
+    r.forSec = 0;
+    r.whileActive = false;   // a turn's end acts once: no held value or switch to release
+    if (r.then === 'night') r.then = 'notify';
+  }
+  if (hasDiscordEvent(r) || ruleUses(r, 'session-ended')) {
       const clearNot = (x) => {
-        if (hasDiscordEvent(x)) delete x.not;
+        if (hasDiscordEvent(x) || ruleUses(x, 'session-ended')) delete x.not;
         if (isRuleGroup(x)) (x.conditions || []).forEach(clearNot);
       };
       clearNot(r);
@@ -6997,7 +7006,9 @@ function ruleCard(r, i) {
       h('label', { class: 'switch', title: t('s.r.enabled') }, h('input', { type: 'checkbox', checked: r.enabled !== false, onchange: (e) => set('enabled', e.target.checked, true) }), h('span')),
       h('input', { type: 'text', class: 'grow', value: r.name || '', placeholder: t('s.r.namePlaceholder'), oninput: (e) => set('name', e.target.value) }),
       live ? h('span', { class: 'live' }, '● ' + t('s.r.activeNow')) : null,
-      r.then !== 'night' && !(pulse && r.then === 'push' && r.whileActive !== false) ? h('button', { class: 'btn sm', title: t('s.r.runOnce'), onclick: async () => {
+      // a Discord push write is a preview the agent declines, not the value itself; a
+      // session-ended push write is a real value, so its rule keeps the Test button
+      r.then !== 'night' && !(hasDiscordEvent(r) && r.then === 'push' && r.whileActive !== false) ? h('button', { class: 'btn sm', title: t('s.r.runOnce'), onclick: async () => {
         const res = await fetch('/api/rules/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r) });
         toast(res.ok ? t('s.r.done') : t('s.js.couldNotRun'), !res.ok);
       } }, t('s.r.test')) : null,
@@ -7005,7 +7016,7 @@ function ruleCard(r, i) {
     ...whenLine,
     h('div', { class: 'line' }, h('b', {}, t('s.r.then')), sel(r.then, pulse ? instantActions : ACTIONS, (v) => { if (v === 'goto' && !cfg.pages.some((p) => p.id === r.page)) r.page = cfg.pages[0]?.id || null; set('then', v, true); }), ...act),
     r.then === 'night' ? h('span', { class: 'hint' }, t('s.r.onlyWhileNight')) :
-      r.then !== 'notify' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.whileActive !== false, onchange: (e) => set('whileActive', e.target.checked, pulse && r.then === 'push') }),
+      r.then !== 'notify' && !ruleUses(r, 'session-ended') ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.whileActive !== false, onchange: (e) => set('whileActive', e.target.checked, pulse && r.then === 'push') }),
         r.then === 'goto' ? t('s.r.onlyWhileGoto') : r.then === 'shortcut' ? t('s.r.onlyWhileShortcut') : t('s.r.onlyWhileValue')) : null,
     sentence,
     opts);
@@ -7053,7 +7064,7 @@ function ruleConditionSentence(c) {
 function ruleSentence(r) {
   const sn = (k, v) => t('s.r.sn.' + k, v);
   const group = isRuleGroup(r);
-  const forSec = hasDiscordEvent(r) ? 0 : r.forSec > 0 ? r.forSec : (ruleUses(r, 'cpu-above') || ruleUses(r, 'cpu-temp-above') ? 15 : 0);
+  const forSec = hasDiscordEvent(r) || ruleUses(r, 'session-ended') ? 0 : r.forSec > 0 ? r.forSec : (ruleUses(r, 'cpu-above') || ruleUses(r, 'cpu-temp-above') ? 15 : 0);
   let when = ruleConditionSentence(r);
   if (forSec) when = sn('for', { c: group ? `(${when})` : when, n: forSec });
   const page = plain(cfg.pages.find((p) => p.id === r.page)?.title || '') || '…';
@@ -7066,7 +7077,7 @@ function ruleSentence(r) {
     night: () => sn('then.night'),
   }[r.then]?.() || '…';
   const out = [!group && !r.not && r.when === 'always' ? sn('ruleAlways', { then }) : sn('rule', { when, then })];
-  if (r.then === 'night' || (r.then !== 'notify' && r.whileActive !== false)) out.push(sn('undo.' + r.then));
+  if (r.then === 'night' || (r.then !== 'notify' && r.whileActive !== false && !ruleUses(r, 'session-ended'))) out.push(sn('undo.' + r.then));
   if (ruleHold(r)) out.push(sn('hold', { n: ruleHold(r) }));
   const days = (r.days || '').split(',').filter(Boolean);
   if (days.length) {

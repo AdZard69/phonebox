@@ -1513,7 +1513,7 @@ public sealed class RuleConfig : RuleCondition
     [JsonIgnore]
     public string? LoadProblem { get; set; }
 
-    public static readonly string[] Triggers = ["session-waiting", "session-busy", "media-playing", "process-running", "app-in-front", "mic-in-use", "camera-in-use", "obs-live", "calendar-event", "calendar-soon",
+    public static readonly string[] Triggers = ["session-waiting", "session-busy", "session-ended", "media-playing", "process-running", "app-in-front", "mic-in-use", "camera-in-use", "obs-live", "calendar-event", "calendar-soon",
         "cpu-above", "cpu-temp-above", "phone-battery-temp-above", "phone-battery-below", "phone-battery-above", "idle", "time", "push", "quota-above", "quota-below", "quota-error", "quota-stale", "review-requested", "ci-failed", "battery-low", "ping-high", "website-down", "trello-due", "mail-unread", "always", "discord-joined", "discord-left"];
     public static readonly string[] Actions = ["goto", "notify", "push", "shortcut", "night"];
 }
@@ -2860,6 +2860,18 @@ public sealed partial class ConfigStore(string path)
             return null;
         }
         if (Walk(r, 0) is { } error) return error;
+        if (r.Uses("session-ended"))
+        {
+            if (r.ForSec > 0 || r.Then == "night")
+                return $"Rule '{name}': a turn's end acts at once and cannot use forSec or night";
+            static bool NegatedEnd(RuleCondition c) =>
+                (c.Not && c.Uses("session-ended")) || (c.IsGroup && c.Conditions?.Any(x => x is not null && NegatedEnd(x)) == true);
+            if (NegatedEnd(r)) return $"Rule '{name}': a turn's end cannot be negated";
+            // the edge lasts one pass: a held value or toggle would only flicker —
+            // a turn-end rule acts once, like "Run once", never "while active"
+            if (r.Then != "notify" && r.WhileActive)
+                return $"Rule '{name}': a turn's end acts once and cannot hold a value or a switch while active";
+        }
         if (!r.HasDiscordEvent()) return null;
         if (r.ForSec > 0 || r.Then == "night")
             return $"Rule '{name}': Discord events cannot use forSec or night";
