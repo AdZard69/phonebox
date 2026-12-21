@@ -109,14 +109,20 @@ test('the scroll position survives a redraw of the list', async ({ page }) => {
   await panel(page, 'quotas', { layout: 'list', providers: ['zai'] }, quotas);
   await expect(cards(page)).toHaveCount(6);
   const list = page.locator('.w-quotas .q-list');
+  await cards(page).first().evaluate((el) => { window.__oldCard = el; });
   await list.evaluate((el) => { el.scrollTop = 60; });
   expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  // Change one figure so the list really redraws instead of short-circuiting on the same HTML.
+  const next = JSON.parse(JSON.stringify(quotas));
+  next.providers[0].limits[0].percent = 55;
   await page.evaluate(async (q) => {
     const { D, emit } = await import('/panel/main.js');
     D.quotas = q;
     emit('quotas');
-  }, quotas);
+  }, next);
   await expect(cards(page)).toHaveCount(6);
+  await expect(cards(page).first().locator('.q-pct')).toContainText('55');
+  expect(await page.evaluate(() => !!window.__oldCard && !window.__oldCard.isConnected)).toBe(true);
   expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 });
 
@@ -158,4 +164,24 @@ test('a quota update with the same figures keeps the cards on screen instead of 
     emit('quotas');
   }, QUOTAS);
   await expect.poll(kept).toBe(false);
+});
+
+test('a 30-second tick with unchanged figures keeps the card element (#1976)', async ({ page }) => {
+  await page.setViewportSize({ width: 780, height: 360 });
+  // No updatedAt/resetsAt: the card's HTML does not depend on the clock, so the tick builds the same cards again.
+  const quotas = { providers: [
+    { id: 'zai', name: 'Z.ai', plan: 'pro', limits: [{ label: '5-hour', percent: 42.5 }] },
+  ] };
+  await panel(page, 'codexbar', { providers: ['zai'], rotate: false }, quotas);
+  const card = page.locator('.w-codexbar .q-card:not(.q-overview-card)').first();
+  await expect(card).toBeVisible();
+  await card.evaluate((el) => { window.__kept = el; });
+  const kept = () => page.evaluate(() => !!window.__kept && window.__kept.isConnected);
+  await page.evaluate(async () => {
+    const { emit } = await import('/panel/main.js');
+    const realNow = Date.now;
+    Date.now = () => realNow() + 31_000;
+    try { emit('tick'); } finally { Date.now = realNow; }
+  });
+  expect(await kept()).toBe(true);
 });

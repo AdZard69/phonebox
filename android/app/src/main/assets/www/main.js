@@ -5977,7 +5977,10 @@ function applyEInk(enabled) {
 }
 
 function beat() {
-  if (![...document.querySelectorAll(PULSING)].some(pulseShown)) return;
+  // a for..of leaves the NodeList as it is; spreading it built an array every 250 ms
+  let shown = false;
+  for (const el of document.querySelectorAll(PULSING)) if (pulseShown(el)) { shown = true; break; }
+  if (!shown) return;
   beatN++;
   const cl = document.documentElement.classList;
   for (const n of [2, 3, 4]) cl.toggle('beat-' + n, Math.floor(beatN / n) % 2 === 1);
