@@ -99,6 +99,69 @@ test('a settings save can be retried after the connection recovers', async ({ pa
   await expect(page.locator('#toast')).toHaveText(/^Saved/);
 });
 
+test('a save whose reload fails says it saved, not that it could not save', async ({ page }) => {
+  const draft = await editTheme(page);
+  const outcome = await page.evaluate(async () => {
+    const original = window.fetch;
+    let puts = 0, failedReads = 0;
+    window.fetch = async (url, options) => {
+      if (String(url) !== '/api/settings') return original(url, options);
+      if (options?.method === 'PUT') { puts++; return original(url, options); }
+      if (puts === 1) { failedReads++; return Response.json({ error: 'read back failed' }, { status: 503 }); }
+      return original(url, options);
+    };
+    try {
+      const result = await document.getElementById('save').onclick();
+      return { result, puts, failedReads, toast: document.getElementById('toast').textContent };
+    } finally {
+      window.fetch = original;
+    }
+  });
+  expect(outcome).toEqual({
+    result: false, puts: 1, failedReads: 1,
+    toast: 'Saved, but the settings could not be read back — reopen this page',
+  });
+  await expect(page.locator('[data-bind="display.theme"]')).toHaveValue(draft);
+});
+
+test('a save whose reload fails after newer in-flight edits warns to copy those edits before reopening', async ({ page }) => {
+  const firstDraft = await editTheme(page);
+  const secondDraft = firstDraft === 'graphite' ? 'warm' : 'graphite';
+  await page.evaluate(() => {
+    const original = window.fetch;
+    const fx = window.reloadFailEditsFixture = { puts: 0, failedReads: 0 };
+    const putGate = new Promise(resolve => { fx.releasePut = resolve; });
+    window.fetch = async (url, options) => {
+      if (String(url) !== '/api/settings') return original(url, options);
+      if (options?.method === 'PUT') {
+        fx.puts++;
+        await putGate;
+        return original(url, options);
+      }
+      if (fx.puts === 1) {
+        fx.failedReads++;
+        return Response.json({ error: 'read back failed' }, { status: 503 });
+      }
+      return original(url, options);
+    };
+    fx.saving = save();
+  });
+  await page.waitForFunction(() => window.reloadFailEditsFixture.puts === 1);
+  await page.locator('[data-bind="display.theme"]').selectOption(secondDraft);
+  await page.evaluate(() => window.reloadFailEditsFixture.releasePut());
+  const outcome = await page.evaluate(async () => ({
+    result: await window.reloadFailEditsFixture.saving,
+    puts: window.reloadFailEditsFixture.puts,
+    failedReads: window.reloadFailEditsFixture.failedReads,
+    toast: document.getElementById('toast').textContent,
+  }));
+  expect(outcome).toEqual({
+    result: false, puts: 1, failedReads: 1,
+    toast: 'Saved, but the settings could not be read back — copy your newer edits before reopening this page',
+  });
+  await expect(page.locator('[data-bind="display.theme"]')).toHaveValue(secondDraft);
+});
+
 test('a partial settings load and repeated Revert leave the form clean', async ({ page }) => {
   await page.goto('/panel/style.css');
   await page.evaluate(() => localStorage.setItem('pb-demo-config', JSON.stringify({

@@ -1228,6 +1228,8 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "w.notConnected": "कनेक्टेड नहीं",
       "s.savedToast": "सहेजा गया - फोन कुछ सेकंड के भीतर अद्यतन हो जाता है",
       "s.couldNotSave": "सहेज नहीं सका",
+      "s.savedReloadFailed": "सहेजा गया, लेकिन सेटिंग्स फिर से पढ़ी नहीं जा सकीं — यह पृष्ठ फिर से खोलें",
+      "s.savedReloadFailedEdits": "सहेजा गया, लेकिन सेटिंग्स फिर से पढ़ी नहीं जा सकीं — इस पृष्ठ को फिर से खोलने से पहले अपने नए बदलाव कॉपी कर लें",
       "s.noPhoneConnected": "कोई फोन जुड़ा नहीं है",
       "s.searching": "खोज रहा है...",
       "s.noResults": "कोई परिणाम नहीं",
