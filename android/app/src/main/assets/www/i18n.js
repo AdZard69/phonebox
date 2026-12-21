@@ -16425,6 +16425,10 @@
       STRINGS[lang]['s.stocks.hint'] = entries['Use sh, sz or bj for mainland China, hk for Hong Kong, and us for US stocks.'];
     }
   }
+  // The WorkBuddy strings are derived from other dictionaries (OpenCode's sessions label plus the per-language
+  // label tables below), so they can be rebuilt at any time: the panel loads the per-language packs lazily (#1652)
+  // and re-derives once they have merged. Exposed on PhoneBoxI18n for that; called here for the boot dictionaries.
+  var deriveStrings = function () {
   for (const strings of Object.values(STRINGS)) {
     if (strings['s.opencode.sessions'])
       strings['s.workbuddy.sessions'] = strings['s.opencode.sessions'].replace('OpenCode', 'WorkBuddy');
@@ -16648,6 +16652,8 @@
     if (strings['s.workbuddy.showProgress'] && !strings['s.workbuddy.showUsage'])
       strings['s.workbuddy.showUsage'] = WORKBUDDY_USAGE_LABEL[lang] || WORKBUDDY_USAGE_LABEL.en;
   }
+  };
+  deriveStrings();
   const WORKBUDDY_APPROVAL_LABEL = {
     "tr": "WorkBuddy onaylarına telefonda izin ver",
     "de": "WorkBuddy-Freigaben am Telefon erlauben",
@@ -17827,5 +17833,6 @@
     tp,
     applyDom,
     populateSelect,
+    deriveStrings,
   });
 })();

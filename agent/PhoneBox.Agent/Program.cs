@@ -912,29 +912,36 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
 {
     var upd = sp.GetRequiredService<UpdateService>();
     var push = sp.GetRequiredService<PushStore>();
+    // one reading of each source for the whole frame: it is built once a second for every open stream, and the
+    // config, the deck, the media and the audio were each asked twice (the media twice with a peek in between)
+    var cfgStore = sp.GetRequiredService<ConfigStore>();
+    var cfgNow = cfgStore.Get();
+    var deck = sp.GetRequiredService<ControlDeck>();
+    var mediaNow = deck.EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek());
+    var audioNow = sp.GetRequiredService<AudioControl>();
     return new
     {
         update = upd.Status(includeAndroid) is { } u && (u.AppUpdate || u.AgentUpdate) ? new { latest = u.Latest, app = u.AppUpdate, agent = u.AgentUpdate, wifiApk = includeAndroid && upd.WifiApk } : null,
         ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
         host = Environment.MachineName,
         os = AppPaths.Os, // the Trackpad's gesture vibration is only for the computers that act on a gesture (macOS)
-        cfgVersion = sp.GetRequiredService<ConfigStore>().CachedVersion.ToString(), // from the stat cache: no stat per frame (#1620)
+        cfgVersion = cfgStore.CachedVersion.ToString(), // from the stat cache: no stat per frame (#1620)
         pushVersion = push.Version,
         evSeq = push.Seq,
         events = ev is { } since ? push.Since(since).Where(e => e.Reaches(device)).ToList() : [],
         pc = sp.GetRequiredService<SystemMonitor>().Read(), // a panel reads it: GPU data is wanted (#1474)
         // the last reading only: a widget that shows the media asks for fresh ones through GET /api/media (#523)
-        media = sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek()),
-        audio = sp.GetRequiredService<AudioControl>().Snapshot(),
+        media = mediaNow,
+        audio = audioNow.Snapshot(),
         // the playing app's own volume for Now Playing (null: no mixer session of its own, the row shows `audio`)
-        mediaAudio = sp.GetRequiredService<ControlDeck>().MediaAppAudio(sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek())),
+        mediaAudio = deck.MediaAppAudio(mediaNow),
         ping = sp.GetRequiredService<PingMonitor>().Snapshot(),
         rules = sp.GetRequiredService<RuleEngine>().Active(),
         rulesPaused = sp.GetRequiredService<RuleEngine>().PausedUntil(),
         privacy = sp.GetRequiredService<PrivacyMonitor>().Snapshot(),
         obs = sp.GetRequiredService<ObsMonitor>().Snapshot() is { Connected: true } o ? new { o.Streaming, o.Recording, o.RecordPaused } : null,
-        toggles = Shortcuts.States(sp.GetRequiredService<ConfigStore>().Get(), push, sp.GetRequiredService<AudioControl>()),
-        cycles = Shortcuts.CycleStates(sp.GetRequiredService<ConfigStore>().Get()),
+        toggles = Shortcuts.States(cfgNow, push, audioNow),
+        cycles = Shortcuts.CycleStates(cfgNow),
         phoneMic = sp.GetRequiredService<PhoneMic>().PhoneState(),
         // Windows "follow the computer lock": while the session is locked, a panel with Standby on lets go of its screen hold
         sessionLocked = WindowsSessionState.Locked,
@@ -1430,8 +1437,10 @@ app.MapGet("/api/state", (long? ev, HttpContext ctx) =>
 // changes. The Android shell keeps one connection open instead of polling; the panel falls back to polling without it.
 // Open streams wake on the same second, so build one state frame per platform group on each tick.
 // Everything State() reads is a singleton, so the root provider will do.
-var stateFrames = new StateFrameCache(() => State(app.Services, null), new JsonSerializerOptions(JsonSerializerDefaults.Web));
-var iosStateFrames = new StateFrameCache(() => State(app.Services, null, includeAndroid: false), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+// one serializer options for every stream: a fresh one rebuilds its per-type metadata cache on the first send of every connection
+var streamJson = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+var stateFrames = new StateFrameCache(() => State(app.Services, null), streamJson);
+var iosStateFrames = new StateFrameCache(() => State(app.Services, null, includeAndroid: false), streamJson);
 app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor sessions, GitHubMonitor gh, SpectrumAnalyzer spectrum,
     IHostApplicationLifetime life, ILogger<Program> log) =>
 {
@@ -1453,7 +1462,7 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
     log.LogInformation("live stream opened ({Who}, {Via})", isPhone ? "phone" : "other client", via);
     ctx.Response.ContentType = "text/event-stream";
     ctx.Response.Headers["X-Accel-Buffering"] = "no";
-    var opts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var opts = streamJson; // shared: per-type metadata is built once for the process, not per connection
     async Task Send(string name, object data)
     {
         await ctx.Response.WriteAsync($"event: {name}\ndata: {JsonSerializer.Serialize(data, opts)}\n\n", ct);
