@@ -191,8 +191,11 @@ mute, and switching the default output and microphone, so the device volume, mic
 audio profiles and output/input selection widgets (Output selection, Microphone selection, Audio devices) work. A
 device with both directions, such as a USB or Bluetooth headset, is listed once as an output and once as a microphone;
 its id is `output:` or `input:` followed by Core Audio's device UID, which stays the same across reconnects and
-restarts. macOS has one default device per direction, so all three Windows roles follow it, as on Linux. Hidden devices
-are left out; a Continuity microphone (an iPhone) is listed while it is there. macOS has no public interface for
+restarts. macOS has one default device per direction, so all three Windows roles follow it, as on Linux. A device
+without a volume macOS can set, such as a monitor's speakers, shows *Unavailable* instead of a slider; a device that
+has only a mute, such as some microphones, keeps its mute button, panic mutes it, and an audio profile sets only its
+mute. Hidden devices are left out; a
+Continuity microphone (an iPhone) is listed while it is there. macOS has no public interface for
 application streams, so the application mixer and application volume say they are only on Windows, and the channel
 balance does too, as per-channel volumes are not listed; level meters stay at 0. A widget saved with the system output
 that macOS listed before (`default`) follows the default output. On Linux without `pactl`, and on Linux
