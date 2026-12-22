@@ -4266,8 +4266,14 @@ function renderAppVersion() {
   if (!el) return;
   let v = '';
   try { if (!PREVIEW) v = bridge?.version?.() || ''; } catch (_) {}
+  // when the computer's agent is another version than this app, say both; the agent's version rides in the state the phone gets.
+  // Only the plain numbers are compared: a suffix on a local build ("0.12.0-dev") is not a difference.
+  const plain = (x) => (/^\d+(?:\.\d+)*/.exec(x) || [x])[0];
+  const agent = typeof D.state?.agentVersion === 'string' ? D.state.agentVersion.trim() : '';
+  const drift = !!v && !!agent && plain(agent) !== plain(v);
   el.hidden = !v;
-  el.textContent = v ? `PhoneBox ${v}` : '';
+  el.dir = drift ? 'auto' : 'ltr'; // translated words may read right to left; "PhoneBox 0.12.0" is always left to right
+  el.textContent = !v ? '' : drift ? t('panel.appAgentVersion', { app: `\u2068${v}\u2069`, agent: `\u2068${agent}\u2069` }) : `PhoneBox ${v}`;
 }
 
 export function openOverview() {
@@ -5621,6 +5627,7 @@ export function applyDisplay() {
   const langChanged = (I18n ? I18n.setLang(d.language || 'auto') : false) || textChanged;
   LOCALE = I18n ? I18n.getLocale() : 'en-GB';
   I18n?.applyDom();
+  if (langChanged) renderAppVersion(); // the words of an open overview's "App · Agent" line follow the language
   const theme = applyTheme();
   applyEInk(d.eInk === true);
   applyNightText();
@@ -5877,7 +5884,10 @@ export function applyState(s, replayGen = null) {
   if (fresh || replayGen === evGen) for (const e of s.events || []) evOffer(e);
   if (!fresh) return replayGen === evGen;
   const shownMedia = effectiveMedia(s.media); // s.media stays the agent's own reading (see above)
+  // the overview may be open before the first frame or when the agent changes (an update): its version label follows
+  const agentWas = D.state?.agentVersion;
   D.state = s;
+  if (s.agentVersion !== agentWas && $('overview') && !$('overview').hidden) renderAppVersion();
   media = shownMedia;
   setOnline(true);
   if (s.cfgVersion !== undefined && cfgVersion !== null && s.cfgVersion !== cfgVersion) loadConfig();
