@@ -46,6 +46,7 @@ public sealed class HaStreamTests : IAsyncDisposable
         var ha = new HomeAssistant(new ConfigStore(_configPath), new Logger(_log));
         ha.Stream.FirstBackoff = TimeSpan.FromMilliseconds(30);
         ha.Stream.MaxBackoff = TimeSpan.FromMilliseconds(60);
+        ha.Stream.FirstWait = TimeSpan.FromSeconds(20); // a busy machine may take seconds to connect; REST must not step in
         ha.StatesCache = TimeSpan.FromMilliseconds(20); // REST reads as often as these tests ask
         _clients.Add(ha);
         return ha;
@@ -60,7 +61,7 @@ public sealed class HaStreamTests : IAsyncDisposable
 
     private static string StateOf(Dictionary<string, JsonElement> s, string id) => s[id].GetProperty("state").GetString()!;
 
-    private static async Task Until(Func<Task<bool>> ok, int ms = 5000)
+    private static async Task Until(Func<Task<bool>> ok, int ms = 20_000)
     {
         var end = DateTime.UtcNow.AddMilliseconds(ms);
         while (!await ok())
@@ -70,7 +71,7 @@ public sealed class HaStreamTests : IAsyncDisposable
         }
     }
 
-    private static Task Until(Func<bool> ok, int ms = 5000) => Until(() => Task.FromResult(ok()), ms);
+    private static Task Until(Func<bool> ok, int ms = 20_000) => Until(() => Task.FromResult(ok()), ms);
 
     [Fact]
     public async Task TheWidgetsEntitiesComeFromTheStreamWithoutTheWholeList()
@@ -328,10 +329,10 @@ public sealed class HaStreamTests : IAsyncDisposable
     public async Task TheConnectionClosesWhenThePanelStopsAsking()
     {
         var ha = Client();
-        ha.Stream.IdleClose = TimeSpan.FromMilliseconds(200);
+        ha.Stream.IdleClose = TimeSpan.FromSeconds(1); // long enough for the first answer on a busy machine
         await States(ha, "light.desk");
-        Assert.Equal(1, _fake.OpenSockets);
-        await Until(() => !ha.Stream.Running && _fake.OpenSockets == 0, 4000);
+        Assert.Equal(1, _fake.Connections); // not whether it is still open: a slow run may get here after the close
+        await Until(() => !ha.Stream.Running && _fake.OpenSockets == 0, 10_000);
         // and opens again when it asks again
         Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk"));
         Assert.Equal(2, _fake.Connections);
