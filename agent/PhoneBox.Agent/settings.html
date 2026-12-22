@@ -1999,6 +1999,7 @@ codex</pre>
 <script src="../panel/locale-zz-minimize.js"></script>
 <script src="../panel/locale-zz-version.js"></script>
 <script src="../panel/locale-zz-vibrate-wrap.js"></script>
+<script src="../panel/locale-zz-hidden-outputs.js"></script>
 <script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-quota-remaining.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
@@ -8180,6 +8181,24 @@ function renderControlSettings() {
     const b=e.currentTarget;b.disabled=true;try{await fn();}catch(error){toast(error.message,true);}finally{b.disabled=false;}
   }},text);
   root.replaceChildren(h('h3',{},'Control Deck'),h('p',{class:'hint'},t('s.cd.lead')));
+  // The outputs the audio widgets list. One that is hidden but not connected now stays here, to be shown again.
+  const outputList=h('div',{class:'opts',id:'cdOutputs'}), outputNote=h('p',{class:'hint',role:'status',hidden:true},t('s.cd.outputsFailed'));
+  const hiddenOutputs=()=>[...new Set((Array.isArray(c.hiddenOutputs)?c.hiddenOutputs:[]).filter(id=>typeof id==='string' && id))];
+  const showOutputs=(outputs)=>{
+    const hidden=hiddenOutputs(), live=new Set((outputs || []).map(d=>d.id));
+    const row=(id,...label)=>h('label',{class:'check'},h('input',{type:'checkbox',checked:!hidden.includes(id),onchange:e=>{
+      c.hiddenOutputs=hiddenOutputs().filter(x=>x!==id); if(!e.target.checked)c.hiddenOutputs.push(id); changed();
+    }}),' ',...label);
+    outputList.replaceChildren(...(outputs || []).map(d=>row(d.id,d.name || d.id)),
+      ...hidden.filter(id=>!live.has(id)).map(id=>row(id,id,...(outputs?[' ',h('span',{class:'hint'},t('s.js.unavailable'))]:[]))));
+  };
+  const readDeck=()=>fetch('/api/controls/state').then(r=>r.ok?r.json():null).catch(()=>null)
+    .then(d=>d?.audio?.available ? (d.audio.devices || []).filter(x=>x.direction==='output') : null);
+  const loadOutputs=async()=>{const outputs=await readDeck();outputNote.hidden=!!outputs;if(outputs)showOutputs(outputs);return outputs;};
+  showOutputs(null);
+  root.append(h('div',{class:'field'},h('label',{},t('s.cd.outputs')),h('p',{class:'hint'},t('s.cd.outputsHint')),
+    outputList,outputNote,h('button',{type:'button',class:'btn sm',onclick:loadOutputs},t('s.js.refresh'))));
+  const outputsRead=loadOutputs();
   // Listen to PC audio: which output is captured. A saved output that is not connected stays listed and selected.
   const listenTo=h('select',{'aria-label':t('s.cd.listenDevice'),onchange:e=>{c.listenDevice=e.target.value;changed();}});
   // outputs is null while the computer's outputs are not known (loading, a failed read, audio unavailable)
@@ -8192,8 +8211,7 @@ function renderControlSettings() {
   // only Windows can pick; the section is rebuilt when the computer's system is known
   const listenField=h('div',{class:'field',hidden:osName!=='windows'},h('label',{},t('s.cd.listenDevice')),listenTo);
   listenFill(null);
-  if(osName==='windows')fetch('/api/controls/state').then(r=>r.ok?r.json():null)
-    .then(d=>d?.audio?.available && listenFill(d.audio.devices.filter(x=>x.direction==='output'))).catch(()=>{});
+  if(osName==='windows')outputsRead.then(outputs=>outputs && listenFill(outputs));
   // Linux has its own listening switch (linuxListening): an old Windows-era "allowListening: true" is not taken as consent
   const listen = osName === 'linux'
     ? [field(t('s.cd.audio'),c,'linuxListening','checkbox'),h('p',{class:'hint'},t('s.cd.linuxListeningHint'))]
