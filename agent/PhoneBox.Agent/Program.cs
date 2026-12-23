@@ -1174,6 +1174,9 @@ app.MapGet("/api/truenas", (TrueNasMonitor truenas, UnraidMonitor unraid, Config
     var n = cfg.Get().TrueNas; // one read: the switch and the servers come from the same save
     return Results.Json(new { enabled = n.Enabled, servers = TrueNasMonitor.Snapshot(n, truenas, unraid), at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
 });
+// The picture of an Unraid container in the answer above, by its id; any other id is not found, so the phone can't fetch anything else
+app.MapGet("/api/truenas/icon", async (string? id, UnraidMonitor unraid, HttpResponse res, CancellationToken ct) =>
+    UnraidIcons.Answer(await unraid.Icon(id, ct), res));
 app.MapPost("/api/truenas/test", async (TrueNasServer body, ConfigStore cfg, CancellationToken ct) =>
     Results.Json(await TrueNasMonitor.TestTypedAsync(body, cfg.Get().TrueNas, ct)));
 // Website status: each site's id, name and last result, for the Website status widget (never the address, which can carry
