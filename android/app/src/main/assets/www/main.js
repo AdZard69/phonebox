@@ -49,6 +49,7 @@ import './widgets/phoneapps.js';
 import './widgets/phone-queue.js';
 import './widgets/ha-voice.js';
 import './widgets/plugin.js';
+import './widgets/basalt.js';
 
 // PhoneBox desk panel. Pages are grids of widgets, designed in the agent's settings page.
 // A phone is 12 × 6. A tablet keeps the 12 columns and adds rows, so the page holds more widgets.
@@ -3123,7 +3124,9 @@ export function handleEvent(e) {
     else requestPage(e.data);
   }
   else if (e.kind === 'back' && e.data) requestBack(e.data.rule);
-  else if (e.kind === 'refresh') { loadConfig(); loadQuotas(); loadLlamaSwap(); loadWork(); loadPush(); loadWeather(true); loadCalendar(); }
+  // basalt alone is gated here: every ask keeps the agent polling the engine, and llama-swap's monitor
+  // polls on its own schedule either way
+  else if (e.kind === 'refresh') { loadConfig(); loadQuotas(); loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadWeather(true); loadCalendar(); }
   else if (e.kind === 'reload') location.reload();
 }
 
@@ -5748,6 +5751,9 @@ export async function loadConfig() {
       if (changed) {
         nightBeforeBuild();
         buildLayout();
+        // the card's first ask: at setOnline nothing was mounted yet to gate on (this config is what mounts
+        // the widgets), so a page showing the widget asks from here instead of waiting for the 30 s tick
+        if (anyNeeds('basalt')) loadBasalt();
         applyDisplay();
         renderMinimizeEntries();
         setTimeout(renderMinimizeEntries, 600); // unpinning stops the lock task on the UI thread, a moment after setPinned returns
@@ -5790,6 +5796,28 @@ export async function loadLlamaSwap() {
     if (mine !== llamaSwapEpoch) return; // a stale failure must not erase a newer success
     D.llamaswap = { connected: false, error: 'unreachable' };
     emit('llamaswap');
+  }
+}
+
+let basaltEpoch = 0;
+let basaltRetry = 0;
+export async function loadBasalt() {
+  const mine = ++basaltEpoch;
+  try {
+    const d = await api('/basalt');
+    if (mine !== basaltEpoch) return; // a newer request already owns the panel state
+    D.basalt = d;
+    emit('basalt');
+    // The agent's first refresh may still be running, so the card says loading: ask again in a couple of
+    // seconds instead of waiting for the next 30 s tick, or the first numbers arrive half a minute late.
+    // One retry per loading answer - once the engine answers (or fails), the 30 s tick takes over.
+    clearTimeout(basaltRetry);
+    if (d.connected === false && d.configured !== false && !d.error) basaltRetry = setTimeout(loadBasalt, 2000);
+  } catch (_) {
+    if (mine !== basaltEpoch) return; // a stale failure must not erase a newer success
+    D.basalt = { connected: false, error: 'unreachable' };
+    emit('basalt');
+    clearTimeout(basaltRetry);
   }
 }
 
@@ -5891,7 +5919,8 @@ export function setOnline(on) {
   document.body.classList.toggle('offline', !on);
   if (on) { wakeAt = 0; clearInterval(wakeTicker); wakeTicker = 0; }
   wakeRender();
-  if (on && online !== true) { loadConfig(); loadQuotas(); loadLlamaSwap(); loadWork(); loadPush(); loadApprovals(); loadCalendar(); }
+  // the basalt gate keeps a reconnect from asking the engine while no widget shows it (as wokeUp does)
+  if (on && online !== true) { loadConfig(); loadQuotas(); loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadApprovals(); loadCalendar(); }
   const changed = online !== on;
   if (!on && changed) {
     offlineGeneration++;
@@ -6052,6 +6081,7 @@ function wokeUp() {
   watchMedia(true);
   if (anyNeeds('quotas')) loadQuotas();
   if (anyNeeds('llamaswap')) loadLlamaSwap();
+  if (anyNeeds('basalt')) loadBasalt();
   if (anyNeeds('calendar')) loadCalendar();
   if (anyNeeds('work') && !streaming()) loadWork();
 }
@@ -6130,6 +6160,7 @@ loadWeather();
 setInterval(loadWeather, 15 * 60_000);
 setInterval(() => { if (online && !idle() && anyNeeds('quotas')) loadQuotas(); }, 30_000);
 setInterval(() => { if (online && !idle() && anyNeeds('llamaswap')) loadLlamaSwap(); }, 30_000);
+setInterval(() => { if (online && !idle() && anyNeeds('basalt')) loadBasalt(); }, 30_000);
 // while the router serves requests, their ages change fast: poll every 5 s instead of 30
 setInterval(() => { if (online && !idle() && anyNeeds('llamaswap') && (D.llamaswap?.inflight || 0) > 0) loadLlamaSwap(); }, 5_000);
 setInterval(() => { if (online && !idle() && anyNeeds('calendar')) loadCalendar(); }, 120_000);
