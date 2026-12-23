@@ -1438,7 +1438,9 @@ W.codexbar = W.quotas;
 // The app answers window.onOpencodeChatResult({requestId, status, body}); the matching entry is resolved here.
 // The POST only hands the prompt over: the agent answers one JSON body, {ok:true} or {error:"code"} — no stream.
 const ocChatNativeRequests = new Map();
-let ocChatNativeRequestId = 0;
+// The ids start from the clock, below the app's limit of 1,000,000,000: the panel reloads when the computer changes,
+// and a request still in flight must not answer a new one with the same id. (main.js's store isn't ready here yet.)
+let ocChatNativeRequestId = Date.now() % 900_000_000;
 window.onOpencodeChatResult = (result) => {
   const requestId = Number(result?.requestId) || 0;
   const entry = ocChatNativeRequests.get(requestId);
