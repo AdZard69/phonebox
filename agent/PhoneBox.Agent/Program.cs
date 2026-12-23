@@ -424,6 +424,14 @@ app.Use(async (ctx, next) =>
 });
 app.MapGet("/api/latency", () => Results.Json(timings.Summary()));
 
+// OpenCode chat send for the panel, gated by the OpenCode switches (off by default): sending needs OpenCode.Chat and
+// OpenCode.Sessions (the session must be one the monitor lists). The prompt rides a JSON body (about 16 KB), never the
+// URL; the reply is not streamed here — it shows in the conversation view (OpenCodeConversation) on its next refresh.
+// The POST answers one JSON: {ok:true} or {error:"code"} the panel translates. The body lives in OpenCodeChat so the
+// tests can drive it with a fake source and transport.
+app.MapPost("/api/opencode/chat", async (HttpContext ctx, ConfigStore cfg, SessionMonitor sessions, CancellationToken ct) =>
+    await OpenCodeChat.ChatRoute(ctx, cfg, sessions.OpenCodeSource, ct));
+
 // Security: who may reach what, by the port a request came in on (local, the phone's USB tunnel, the optional Wi-Fi
 // port). See RequestGate.
 // The browser panel's paired browsers (browsers.json, see BrowserPanel.cs) and the names a browser may use for this

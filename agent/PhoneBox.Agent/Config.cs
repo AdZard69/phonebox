@@ -324,8 +324,9 @@ public sealed class AgentConfig
         // conditions names its first trigger, which the phone draws an icon for
         rules = Rules.Select(r => new { r.Id, r.Name, r.Enabled, When = r.Leaves().FirstOrDefault()?.When ?? r.When, r.Then }),
         charge = new { Charge.Enabled, Charge.Min, Charge.Max, Charge.Reminders, Charge.ReminderAutoDismiss },
-        // OpenCode prompts: how long the Allow always button waits before it can be pressed (it saves a pattern)
-        opencode = new { OpenCode.AlwaysCountdownSec },
+        // OpenCode prompts: how long the Allow always button waits before it can be pressed (it saves a pattern),
+        // and the chat switch the panel's send row follows (the read switches stay enforced here, not forwarded)
+        opencode = new { OpenCode.AlwaysCountdownSec, Chat = OpenCode.Chat },
         // the WorkBuddy switches as booleans: the phone's self-check card follows them, and ShowProgress is the
         // one the settings page needs back to draw its own checkbox from the saved file (the settings file, the
         // timeouts and the paths all stay on this computer). ShareSessionTitles rides along for the same reason:
@@ -1390,6 +1391,10 @@ public sealed class OpenCodeConfig
     /// off until you turn it on.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool ShareConversation { get; set; }
+    /// <summary>Let the phone send a prompt to an OpenCode session, off by default. Checked on every POST; the prompt
+    /// rides a JSON body (about 16 KB limit), never the URL.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Chat { get; set; }
 }
 
 /// <summary>
