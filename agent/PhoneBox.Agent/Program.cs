@@ -123,6 +123,7 @@ builder.Services.AddSingleton<AppCatalog>();
 builder.Services.AddSingleton(_ => new ShortcutIconUploads(Path.Combine(configDir, "icons")));
 builder.Services.AddSingleton(_ => new OutputIcons(Path.Combine(configDir, "icons", "outputs")));
 builder.Services.AddSingleton(_ => new SoundUploads(Path.Combine(configDir, "sounds")));
+builder.Services.AddSingleton(_ => new VoiceClips());
 builder.Services.AddSingleton(_ => new WallpaperStore(configDir));
 builder.Services.AddSingleton(_ => new FontStore(configDir));
 // installed plugins (#40, stage 1): <config dir>/plugins, approvals in config.json; a bad folder never stops the agent
@@ -891,6 +892,7 @@ app.MapGet("/api/catalog", (PluginStore plugins, ConfigStore config) => Results.
 // POST /api/push/{key}       body: JSON or plain text (or ?value=); optional ?ttl=seconds. Shown by "push" widgets.
 // DELETE /api/push/{key}     removes a value; GET /api/push lists them.
 // POST /api/notify           {"title","text","level":"info|ok|warn|error","vibrate":true,"sound":true,"page":"<page id>","seconds":5} or plain text
+//                            spoken: {"speak":true|"<other words>","lang":"en-US","audio":"<voice clip id>"} (only with display.notifySpeak on), or {"stopSpeaking":true}
 // POST /api/goto/{page}      switches the phone to a page (id, or 1-based number)
 // POST /api/goto/next|prev   switches the phone to the next or previous page; the phone resolves it (#616)
 // POST /api/refresh          refreshes quotas/GitHub now and makes the phone reload its settings and data; ?reload=1 reloads the whole panel
@@ -912,7 +914,7 @@ app.MapPost("/api/notify", async (HttpRequest req, PushStore push) =>
     if (error is not null) return Results.BadRequest(new { error });
     var d = data!.Value;
     var payload = d.ValueKind == JsonValueKind.Object ? d : JsonSerializer.SerializeToElement(new { text = d.ToString() });
-    if (!payload.TryGetProperty("text", out _) && !payload.TryGetProperty("title", out _)) return Results.BadRequest(new { error = "give a text or a title" });
+    if (!IsNotification(payload)) return Results.BadRequest(new { error = "give a text or a title" });
     // Remove source property to prevent spoofing - source is set by the agent for computer notifications
     payload = PushStore.ScrubSource(payload);
     return Results.Json(push.Emit("notify", payload));
@@ -2384,6 +2386,11 @@ app.MapDelete("/api/settings/shortcut-icon", (string id, HttpRequest req, Config
 app.MapGet("/api/sound/{kind}", (string kind, string? v, SoundUploads sounds, HttpResponse res) =>
     SoundFile(sounds, res, kind, v));
 
+// The voice clip a spoken notification names ("audio"), read-only and only by its id (see VoiceClips). 404 while
+// Settings > General > Display > Let notifications speak is off.
+app.MapGet("/api/voice/{id}", (string id, VoiceClips clips, ConfigStore cfg, HttpResponse res) =>
+    VoiceFile(clips, cfg.Get().Display, res, id));
+
 // Uploads a custom notification sound (MP3, WAV or OGG, 512 KB max); local-only under /api/settings.
 app.MapPost("/api/settings/sound", (string kind, HttpRequest req, ConfigStore cfg, SoundUploads sounds) =>
     UploadSoundAsync(kind, req.Headers["X-Config-Version"], req.Body, req.ContentType, cfg, sounds));
@@ -2663,6 +2670,19 @@ public partial class Program
         if (sounds.Read(kind) is not { } found) return Results.NotFound();
         res.Headers.CacheControl = v == SoundUploads.ContentRevision(found.Bytes).ToString(System.Globalization.CultureInfo.InvariantCulture)
             ? "private, max-age=31536000, immutable" : "no-store";
+        res.Headers.XContentTypeOptions = "nosniff";
+        return Results.File(found.Bytes, found.ContentType);
+    }
+
+    /// <summary>A notification needs something to show; only {"stopSpeaking": true} may come without.</summary>
+    internal static bool IsNotification(JsonElement payload) =>
+        payload.TryGetProperty("text", out _) || payload.TryGetProperty("title", out _)
+        || payload.TryGetProperty("stopSpeaking", out var stop) && stop.ValueKind == JsonValueKind.True;
+
+    internal static IResult VoiceFile(VoiceClips clips, DisplayConfig display, HttpResponse res, string id)
+    {
+        if (!display.NotifySpeak || clips.Read(id) is not { } found) return Results.NotFound();
+        res.Headers.CacheControl = "no-store";
         res.Headers.XContentTypeOptions = "nosniff";
         return Results.File(found.Bytes, found.ContentType);
     }
