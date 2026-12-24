@@ -197,7 +197,11 @@ export function transformCssForKitkat(css, rootVars) {
 
   root.walkAtRules('supports', (atRule) => {
     if (/cq(?:min|max|w|h|i|b)\b/i.test(atRule.params)) {
-      atRule.remove();
+      if (/^\s*not\b/i.test(atRule.params) && atRule.nodes?.length) {
+        atRule.replaceWith(atRule.nodes);
+      } else {
+        atRule.remove();
+      }
     }
   });
 

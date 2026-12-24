@@ -36,10 +36,11 @@ test('transformCssForKitkat adds -webkit- prefixes, resolves clamp/env, and adds
   assert.ok(out.includes('.card > * + *'));
   assert.ok(out.includes('margin-top: 8px'));
 
-  const fbOut = transformCssForKitkat('.q-pct { font-size: 24px; font-size: max(12px, calc(min(100cqw, 100cqh) * .21)); } @supports (font-size: 1cqh) { .clock { font-size: calc(.6 * 12cqh); } }', vars);
+  const fbOut = transformCssForKitkat('.q-pct { font-size: 24px; font-size: max(12px, calc(min(100cqw, 100cqh) * .21)); } @supports (font-size: 1cqh) { .clock { font-size: calc(.6 * 12cqh); } } @supports not (height: 1cqh) { .art-wrap { width: 120px; height: 120px; } }', vars);
   assert.match(fbOut, /font-size:\s*24px/);
   assert.ok(!fbOut.includes('12px'));
   assert.ok(!fbOut.includes('@supports'));
+  assert.match(fbOut, /\.art-wrap\s*\{\s*width:\s*120px;\s*height:\s*120px;/);
 });
 
 test('buildKitkatCss converts all panel stylesheets and copies kitkat-grid.css', () => {
