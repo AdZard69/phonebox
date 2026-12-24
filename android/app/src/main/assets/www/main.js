@@ -2762,7 +2762,7 @@ export function handleNotify(d) {
   toast(d.text || '', level, d.title || '', d.seconds || 5, null, notePic(picture, 'n-pic toast-pic'));
   if (d.vibrate !== false) buzz(level === 'err' ? '0,90,90,90,90,160' : '0,70,110,70');
   const isComputer = d.source === 'computer';
-  const note = { title: d.title || '', text: d.text || '', level: d.level || 'info', at: clockNow() };
+  const note = { title: d.title || '', text: d.text || '', level: typeof d.level === 'string' && d.level ? d.level : 'info', at: clockNow(), isNew: true };
   if (isComputer) { note.transient = true; if (notePic(picture)) note.icon = picture; }
   D.notes.unshift(note);
   // up to 30 saved notes and, apart from them, up to 30 of the computer's session-only ones
@@ -2773,14 +2773,55 @@ export function handleNotify(d) {
     if (n.transient ? keptTransient++ < 30 : kept++ < 30) result.push(n);
   }
   D.notes = result;
-  store.set('notes', D.notes.filter((n) => !n.transient));
-  emit('notes');
+  notesChanged();
   // the webhook body is passed through as sent; like every other countdown, this one is 0-30 s (or the default)
   // only a number or a numeric string: Number() of an object such as {"toString":null} throws, which would stop the
   // events after this one from being handled
   const raw = d.countdown;
   const countdown = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
   if (d.page != null) requestPage({ page: d.page, name: d.title || null, countdown: Number.isFinite(countdown) ? Math.min(30, Math.max(0, countdown)) : undefined });
+}
+
+// ---- unread notifications (#991). A note is new until a Notifications widget has shown it for a few seconds; the mark is
+// on the note itself, so a clock that is set back or forth can't turn old ones new or new ones old.
+/** The Notifications widgets that also tell on the page dots and the night screen (an option), with their pages. */
+export const noteTellers = new Map();
+/** A note's colour, or none. The level comes from a webhook and is kept on the phone: one that isn't a word (an object, which
+ *  can't even be looked up) must not stop the panel at every start. */
+export const noteColour = (n) => (typeof n.level === 'string' && Object.prototype.hasOwnProperty.call(LEVEL_COLOR, n.level) ? LEVEL_COLOR[n.level] : '');
+const SERIOUS = ['var(--warn)', 'var(--err)'];
+const unreadSerious = () => D.notes.filter((n) => n.isNew && SERIOUS.includes(noteColour(n)));
+
+export function notesChanged() {
+  store.set('notes', D.notes.filter((n) => !n.transient));
+  emit('notes');
+  paintNoteAlerts();
+}
+
+export function markNotesRead(which = D.notes) {
+  const fresh = which.filter((n) => n.isNew);
+  if (!fresh.length) return;
+  for (const n of fresh) delete n.isNew;
+  notesChanged();
+}
+
+/** The mark on the dots of the pages whose widget tells, and the count under the night clock: never a note's text. */
+export function paintNoteAlerts() {
+  const unread = unreadSerious(), told = new Set(noteTellers.values());
+  const colour = unread.some((n) => noteColour(n) === 'var(--err)') ? 'var(--err)' : 'var(--warn)';
+  const words = unread.length ? t('w.notesUnread', { n: unread.length }) : '';
+  for (const b of document.querySelectorAll('#dots .dot')) {
+    const on = !!words && told.has(pages[b.dataset.i]);
+    b.classList.toggle('has-alert', on);
+    if (on) b.style.setProperty('--ac', colour);
+    b.setAttribute('aria-label', b.pbName + (on ? ' · ' + words : ''));
+  }
+  const el = $('nNotes');
+  el.hidden = !words || !told.size;
+  if (el.hidden) return;
+  el.style.setProperty('--ac', colour);
+  el.replaceChildren(icon('bell'), String(unread.length));
+  el.setAttribute('aria-label', words);
 }
 
 // ---------------------------------------------------------------- permission prompts (AI coding-agent hook → phone)
@@ -3465,6 +3506,7 @@ export function buildLayout() {
     pausedPageId = null;
   }
   buildDots();
+  paintNoteAlerts();
   applyCustomFont(); // the widgets drawn now decide whether the custom font is needed
   curPage = -1;
   goPage(idx, true);
@@ -3800,7 +3842,8 @@ export function buildDots() {
     const b = h('button', 'dot', h('i'), p.icon ? h('span', 'dot-ic', rich(p.icon)) : null, h('span', 'dot-nm', p.title || `${i + 1}`));
     b.type = 'button';
     b.dataset.i = i;
-    b.setAttribute('aria-label', `${i + 1} · ${`${p.icon || ''} ${p.title || ''}`.trim()}`);
+    b.pbName = `${i + 1} · ${`${p.icon || ''} ${p.title || ''}`.trim()}`;
+    b.setAttribute('aria-label', b.pbName);
     return b;
   };
   pageAllBtn = h('button', 'page-all', makeSvg('i-all', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'));
