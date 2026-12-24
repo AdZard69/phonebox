@@ -1438,7 +1438,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <span class="hint" data-i18n="s.display.pageSwipeHint">How far a finger slides sideways before the page starts to turn. Short and Long wait for a longer slide than Normal, so a tap whose finger slips stays a tap. Off: only the dots, the page bar and the volume keys turn the page.</span></div>
       </div>
 
-      <div class="card" data-status="display.pixelShift" data-area="device">
+      <div class="card" data-status="display.pixelShift,display.lcdRetention" data-area="device">
         <h3 data-i18n="s.oled.title">OLED burn-in protection</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.oled.lead">For OLED screens that show the same page for hours. The AMOLED black theme and the night screen help too.</p>
         <label class="check"><input type="checkbox" data-bind="display.pixelShift"> <span data-i18n="s.oled.pixelShift">Move the panel by a few pixels every 2 minutes, and the night clock around the screen</span></label>
@@ -1450,6 +1450,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
             <option value="8">8 px</option>
           </select>
         </div>
+        <label class="check"><input type="checkbox" data-bind="display.lcdRetention"> <span data-i18n="s.oled.lcd">For LCD screens: also swap the widgets’ places left to right every 10 minutes</span></label>
+        <span class="hint" style="display:block;margin-top:4px" data-i18n="s.oled.lcdHint">An LCD can keep a faint picture of edges it has shown for hours. The panel then moves by the pixel shift distance too. Nothing inside a widget is turned round, and nothing moves for half a minute after a touch.</span>
         <div class="field" style="max-width:420px;margin-top:8px"><label data-i18n="s.oled.idleDim">Dim the panel after (minutes without a touch, 0 = never)</label><input type="number" min="0" max="1440" data-bind="display.idleDimMin" data-type="int">
           <span class="hint" data-i18n="s.oled.idleDimHint">A touch brightens it again without pressing anything; so do a page switch, a notification and a permission prompt.</span></div>
         <span class="hint" style="display:block;margin-top:6px" data-i18n="s.oled.perDeviceHint">Set pixel shift on or off and change the idle dim time for each device in Settings › Phones.</span>
@@ -2076,6 +2078,7 @@ codex</pre>
 <script src="../panel/locale-zz-tap-sound.js"></script>
 <script src="../panel/locale-zz-minimize.js"></script>
 <script src="../panel/locale-zz-unread-notes.js"></script>
+<script src="../panel/locale-zz-lcd-retention.js"></script>
 <script src="../panel/locale-zz-version.js"></script>
 <script src="../panel/locale-zz-vibrate-wrap.js"></script>
 <script src="../panel/locale-zz-notify-speak.js"></script>
