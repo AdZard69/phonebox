@@ -613,4 +613,27 @@
     }
     return true;
   };
+
+  // Uniform row-major cell layout helper shared by Shortcuts and Processes widgets on Chromium 30/33
+  root.__pbPlaceUniformGrid = function (container, cols, rows, insetPx) {
+    if (!container || !container.children) return false;
+    if (root.CSS && root.CSS.supports && root.CSS.supports('display', 'grid')) return false;
+    var kids = container.children;
+    for (var i = 0; i < kids.length; i++) {
+      root.__pbPlaceGridCell(kids[i], i % cols, Math.floor(i / cols), 1, 1, cols, rows, insetPx);
+    }
+    return true;
+  };
+
+  // Valid rgba() converter for Canvas gradients/fills on Chromium 30 (rejects 8-digit #RRGGBBAA hex)
+  root.__pbColorAlpha = function (hex, alpha) {
+    var s = String(hex || '').replace('#', '').trim();
+    if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    if (s.length < 6) return 'rgba(45,212,191,' + alpha + ')';
+    var r = parseInt(s.slice(0, 2), 16);
+    var g = parseInt(s.slice(2, 4), 16);
+    var b = parseInt(s.slice(4, 6), 16);
+    if (isNaN(r) || isNaN(g) || isNaN(b)) return 'rgba(45,212,191,' + alpha + ')';
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+  };
 })(window);

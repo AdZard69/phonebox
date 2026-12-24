@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildKitkatJs, patchMainJsForKitkat, transpileToChrome30 } from '../js-compat.mjs';
+import { buildKitkatJs, patchBasicJsForKitkat, patchMainJsForKitkat, transpileToChrome30 } from '../js-compat.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const wwwSrc = path.resolve(__dirname, '../../../android/app/src/main/assets/www');
@@ -20,6 +20,18 @@ test('patchMainJsForKitkat injects grid cell fallback in layout and overview', (
   assert.match(patched, /__pbPlaceGridCell\(box, at\.x, at\.y, at\.w, at\.h, layout\.cols, layout\.rows, 3\)/);
   assert.match(patched, /__pbPlaceGridCell\(b, at\.x, at\.y, at\.w, at\.h, g\.cols, g\.rows\)/);
   assert.match(patched, /night: \{ enabled: false,/);
+});
+
+test('patchBasicJsForKitkat lays out shortcuts and processes uniform grids', () => {
+  const sample = `
+    box.append(grid);
+    return { update: () => applyToggles(box) };
+        grid.appendChild(e); // keeps the order
+      }
+  `;
+  const patched = patchBasicJsForKitkat(sample);
+  assert.match(patched, /__pbPlaceUniformGrid\(grid, Math\.min\(cols, list\.length\), Math\.ceil\(list\.length \/ cols\), 3\)/);
+  assert.match(patched, /__pbPlaceUniformGrid\(grid, cols, rows, 3\)/);
 });
 
 test('transpileToChrome30 strips arrow functions, optional chaining, and const/let', () => {

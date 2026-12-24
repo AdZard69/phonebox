@@ -83,6 +83,18 @@ test('computes percentage absolute bounds when CSS grid is unsupported', () => {
   ctx.__pbPlaceGridCell(insetEl, 0, 0, 6, 4, 12, 6, 3);
   assert.equal(insetEl.style.left, 'calc(0% + 3px)');
   assert.equal(insetEl.style.width, 'calc(50% - 6px)');
+
+  const kid1 = { style: {}, setAttribute() {} };
+  const kid2 = { style: {}, setAttribute() {} };
+  const kid3 = { style: {}, setAttribute() {} };
+  ctx.__pbPlaceUniformGrid({ children: [kid1, kid2, kid3] }, 2, 2, 3);
+  assert.equal(kid2.style.left, 'calc(50% + 3px)');
+  assert.equal(kid2.style.top, 'calc(0% + 3px)');
+  assert.equal(kid3.style.left, 'calc(0% + 3px)');
+  assert.equal(kid3.style.top, 'calc(50% + 3px)');
+
+  assert.equal(ctx.__pbColorAlpha('#2dd4bf', 0.22), 'rgba(45,212,191,0.22)');
+  assert.equal(ctx.__pbColorAlpha('#fff', 0.1), 'rgba(255,255,255,0.1)');
 });
 
 test('provides AbortController, performance.now, isConnected, and scrollTo shims', async () => {

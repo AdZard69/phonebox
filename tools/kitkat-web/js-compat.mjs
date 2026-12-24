@@ -62,15 +62,17 @@ export function patchPcJsForKitkat(source) {
 }
 
 export function patchBasicJsForKitkat(source) {
-  return source.replace(
+  let out = source.replace(
     '    box.append(grid);\n    return { update: () => applyToggles(box) };',
-    '    if (window.__pbPlaceGridCell) {\n' +
-    '      const dCols = Math.min(cols, list.length), dRows = Math.ceil(list.length / cols);\n' +
-    '      for (let i = 0; i < grid.children.length; i++) window.__pbPlaceGridCell(grid.children[i], i % dCols, Math.floor(i / dCols), 1, 1, dCols, dRows, 3);\n' +
-    '    }\n' +
+    '    if (window.__pbPlaceUniformGrid) window.__pbPlaceUniformGrid(grid, Math.min(cols, list.length), Math.ceil(list.length / cols), 3);\n' +
     '    box.append(grid);\n' +
     '    return { update: () => applyToggles(box) };',
   );
+  out = out.replace(
+    '        grid.appendChild(e); // keeps the order\n      }',
+    '        grid.appendChild(e); // keeps the order\n      }\n      if (window.__pbPlaceUniformGrid) window.__pbPlaceUniformGrid(grid, cols, rows, 3);',
+  );
+  return out;
 }
 
 /**
