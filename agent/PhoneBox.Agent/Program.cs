@@ -2248,10 +2248,13 @@ app.MapPost("/api/volume", (int? level, string? op, AudioControl audio) =>
     return ok ? Results.Json(audio.Current()) : Results.BadRequest();
 });
 
-app.MapGet("/api/quotas", (QuotaMonitor q) =>
+app.MapGet("/api/quotas", (QuotaMonitor q, string? panel) =>
 {
-    // the settings page and scripts read them too: the CodexBar CLI runs for a while after each request
-    q.Asked();
+    // the settings page and scripts read them too: the CodexBar CLI runs for a while after each request, and so does
+    // the Claude check after one that is not the panel's own (?panel=1: the panel asks for what it shows, which the
+    // Claude check already follows). A string, not a bool: a bool binds only true/false and answers "1" with a 400,
+    // and any other value is simply not the panel's.
+    q.Asked(panel == "1");
     return Results.Json(new { providers = q.Snapshot(), overview = q.Overview() });
 });
 app.MapGet("/api/llamaswap", (LlamaSwapMonitor m) =>

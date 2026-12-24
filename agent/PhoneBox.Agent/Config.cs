@@ -491,7 +491,8 @@ public sealed class AgentConfig
             {
                 "codexbar" or "quotas" => WidgetShowsCard(w, id, provider),
                 "clock" => w.Bool("status") != false && WidgetShowsCard(w, id, provider),
-                "quotaring" => (w.Str("provider") ?? "claude") is var ring && (ring == id || ring == provider),
+                // a ring with no provider, or an empty one, is Claude's, as the panel draws it (o.provider || 'claude')
+                "quotaring" => (string.IsNullOrEmpty(w.Str("provider")) ? "claude" : w.Str("provider")) is var ring && (ring == id || ring == provider),
                 _ => false,
             });
     }
@@ -526,6 +527,24 @@ public sealed class AgentConfig
             "pet" => w.Bool("reactQuota") != false,
             _ => false,
         });
+
+    /// <summary>
+    /// Whether anything reads Claude's quota (QuotaMonitor.ClaudeRead): a widget that shows Claude or one of its extra
+    /// accounts (<see cref="ShowsQuota"/>), a pet that reacts to quotas or a Custom HTML widget on an enabled page or
+    /// Smart Stack card, or an enabled quota rule that can match Claude (its names empty, or one of them in a Claude
+    /// card's id or name, as RuleEngine matches them).
+    /// </summary>
+    internal bool ReadsClaudeQuota()
+    {
+        List<(string Id, string Name)> cards = [("claude", "Claude")];
+        cards.AddRange((Claude?.ExtraCredentialDirs ?? []).Where(d => d is not null && !d.NoQuota).Select(d => ("claude@" + d.Label, "Claude · " + d.Label)));
+        if (cards.Any(c => ShowsQuota(c.Id))) return true;
+        if (Widgets(enabledPagesOnly: true).Any(w => w.Type == "html" || (w.Type == "pet" && w.Bool("reactQuota") != false))) return true;
+        return Rules.Any(r => r is not null && r.Enabled && r.Leaves().Any(l =>
+            l.When is "quota-above" or "quota-below" or "quota-error" or "quota-stale"
+            && RuleEngine.RuleNames(l.Match) is var names
+            && cards.Any(c => RuleEngine.QuotaNamesMatch(names, c.Id, c.Name))));
+    }
 
     /// <summary>Whether an enabled rule watches a quota's level or errors ("quota-stale" looks only at what a page shows).</summary>
     internal bool HasQuotaRule() => Rules.Any(r => r.Enabled && (r.Uses("quota-above") || r.Uses("quota-below") || r.Uses("quota-error")));

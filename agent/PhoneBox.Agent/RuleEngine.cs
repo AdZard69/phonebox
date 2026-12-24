@@ -523,6 +523,18 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             ? (true, $"{PcBatteryName} {pc.Percent}%") : (false, "");
     }
 
+    /// <summary>A condition's names ("claude|codex"): what it watches, empty for everything.</summary>
+    internal static string[] RuleNames(string? match) =>
+        (match ?? "").Trim().Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>
+    /// Whether a quota condition with these names watches the quota card with this id and name: no names watch every
+    /// card, a name watches each card whose id or name holds it. The one rule for the quota conditions here and for
+    /// what may ask for a quota at all (AgentConfig.ReadsClaudeQuota), so the two cannot drift apart.
+    /// </summary>
+    internal static bool QuotaNamesMatch(string[] names, string id, string name) =>
+        names.Length == 0 || names.Any(n => id.Contains(n, StringComparison.OrdinalIgnoreCase) || name.Contains(n, StringComparison.OrdinalIgnoreCase));
+
     /// <param name="latched">A push comparison with a release value crossed its threshold on the last pass and still holds
     /// until the value comes back over the release value.</param>
     /// <param name="subjects">For conditions that can move from one thing to another while they hold (the calendar's next
@@ -531,7 +543,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     {
         subjects = null;
         var match = r.Match?.Trim() ?? "";
-        var names = match.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var names = RuleNames(match);
         switch (r.When)
         {
             case "session-waiting":
@@ -615,7 +627,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var limit = r.Value ?? 80;
                 foreach (var q in quotas.Snapshot())
                 {
-                    if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (!QuotaNamesMatch(names, q.Id, q.Name)) continue;
                     var hit = q.Limits.Where(l => l.Percent >= limit).OrderByDescending(l => l.Percent).FirstOrDefault();
                     if (hit is not null) return (true, $"{q.Name} {hit.Label} {hit.Percent:0}%");
                 }
@@ -627,7 +639,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var limit = r.Value ?? 20;
                 foreach (var q in quotas.Snapshot())
                 {
-                    if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (!QuotaNamesMatch(names, q.Id, q.Name)) continue;
                     var hit = q.Limits.Where(l => 100 - l.Percent <= limit).OrderByDescending(l => l.Percent).FirstOrDefault();
                     if (hit is not null) return (true, $"{q.Name} {hit.Label} {Math.Max(0, 100 - hit.Percent):0}% left");
                 }
@@ -639,7 +651,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 foreach (var q in quotas.Snapshot())
                 {
                     if (string.IsNullOrWhiteSpace(q.Error)) continue;
-                    if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (!QuotaNamesMatch(names, q.Id, q.Name)) continue;
                     return (true, $"{q.Name}: {q.Error}");
                 }
                 return (false, "");
@@ -654,7 +666,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var cfg = config.Get();
                 foreach (var q in quotas.Snapshot())
                 {
-                    if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (!QuotaNamesMatch(names, q.Id, q.Name)) continue;
                     if (q.UpdatedAt is not { } updated) continue; // never read: no age yet
                     if (!cfg.ShowsQuota(q.Id)) continue;
                     if (now - updated < minutes * 60_000L) continue;

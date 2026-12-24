@@ -290,6 +290,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     private int _claudeFailures;          // consecutive failed requests, for the back-off
     private long _nextCodexBar;
     private long _quotasAskedAt = -1;     // Environment.TickCount64 of the last GET /api/quotas, -1 before the first
+    private long _quotasAskedByOthersAt = -1; // the same, for a request that is not the panel's own (?panel=1)
     private volatile TaskCompletionSource _askedWake = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _nextAntigravity;
 
@@ -313,12 +314,19 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         return config is null || config.Get().ReadsQuotas() || (asked >= 0 && TicksNow - asked < AskedKeepsMs);
     }
 
-    /// <summary>GET /api/quotas was asked: the quotas are read from now on for a while, and at once if they were not.</summary>
-    public void Asked()
+    /// <summary>
+    /// GET /api/quotas was asked: the quotas are read from now on for a while, and at once if they were not. A request
+    /// marked as the panel's own (<paramref name="panel"/>) does not open the Claude check: the panel asks as long as
+    /// any quota widget is on screen, and what it shows is already what the Claude check follows (ClaudeRead).
+    /// </summary>
+    public void Asked(bool panel = false)
     {
-        var was = QuotasRead();
-        Interlocked.Exchange(ref _quotasAskedAt, TicksNow);
-        if (!was) _askedWake.TrySetResult();
+        var wasQuotas = QuotasRead();
+        var wasClaude = ClaudeRead();
+        var now = TicksNow;
+        Interlocked.Exchange(ref _quotasAskedAt, now);
+        if (!panel) Interlocked.Exchange(ref _quotasAskedByOthersAt, now);
+        if ((!wasQuotas && QuotasRead()) || (!wasClaude && ClaudeRead())) _askedWake.TrySetResult();
     }
     private volatile IReadOnlyList<QuotaProvider> _external = [];
     private volatile QuotaOverview? _overview;
@@ -649,8 +657,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
 
             try
             {
-                await ClaudeTickAsync(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct);
-                await ExtraClaudeTickAsync(config?.Get().Claude.ExtraCredentialDirs ?? [], DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct);
+                await ClaudeReadTickAsync(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) { log.LogWarning("claude quota: {Msg}", ex.Message); } // never end the loop for Codex, Antigravity, Grok and Ollama
@@ -804,6 +811,55 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
 
     internal const string KeychainNoSignIn = "Claude Code's Keychain item has no claude.ai sign-in; run claude to sign in";
     internal const string NoCliSignIn = "No Claude Code sign-in here; Claude Desktop doesn't share its own. Run claude to sign in";
+
+    /// <summary>
+    /// Whether anything reads Claude's quota, so it is asked for at all (the request carries the user's Claude token):
+    /// a widget that shows Claude or one of its extra accounts, a pet or Custom HTML widget, an enabled quota rule that
+    /// can match Claude (<see cref="AgentConfig.ReadsClaudeQuota"/>), or a GET /api/quotas in the last
+    /// <see cref="AskedKeepsMs"/> that is not the panel's own. Unit tests without a config read it.
+    /// </summary>
+    internal bool ClaudeRead()
+    {
+        if (config is null) return true;
+        var asked = Interlocked.Read(ref _quotasAskedByOthersAt);
+        return (asked >= 0 && TicksNow - asked < AskedKeepsMs) || config.Get().ReadsClaudeQuota();
+    }
+
+    /// <summary>
+    /// The Claude step of the usage loop: the main sign-in and the extra accounts, only while something reads them.
+    /// While nothing does, neither the sign-in nor the server is asked, and the schedule, the back-off and a refusal
+    /// wait as they are: reading again never asks before the time they set. That rests on the shared schedule file
+    /// (<see cref="ClaudeSchedulePath"/>), which ClaudeTickAsync honours on every pass and nothing here touches: the
+    /// tests that switch the gate during a wait fail only when that file is reset.
+    /// </summary>
+    internal async Task ClaudeReadTickAsync(long nowMs, CancellationToken ct)
+    {
+        if (!ClaudeRead())
+        {
+            DropGoneExtraClaude(config?.Get().Claude.ExtraCredentialDirs ?? []);
+            return;
+        }
+        var started = ClaudeClock.GetTimestamp();
+        await ClaudeTickAsync(nowMs, ct);
+        // the extra accounts are asked after the default one: their waits count from then, however long it took
+        await ExtraClaudeTickAsync(config?.Get().Claude.ExtraCredentialDirs ?? [],
+            nowMs + (long)ClaudeClock.GetElapsedTime(started).TotalMilliseconds, ct);
+    }
+
+    /// <summary>
+    /// While nothing reads Claude: an extra account removed in Settings, or kept out of the cards (NoQuota), loses its
+    /// card and its reader now, as a read would drop them, so no old card or error (and no quota-error rule on it)
+    /// stays behind. Nothing is read for the others: neither a sign-in nor Anthropic.
+    /// </summary>
+    private void DropGoneExtraClaude(IReadOnlyList<ClaudeCredentialDir> dirs)
+    {
+        var live = dirs.Where(d => d is not null && !d.NoQuota).ToList();
+        var keys = live.Select(d => d.Key()).ToHashSet();
+        foreach (var gone in _extraClaude.Keys.Where(k => !keys.Contains(k)).ToList()) _extraClaude.Remove(gone);
+        var ids = live.Select(d => "claude@" + d.Label).ToHashSet();
+        var view = _extraClaudeView;
+        if (view.Any(p => !ids.Contains(p.Id))) _extraClaudeView = view.Where(p => ids.Contains(p.Id)).ToList();
+    }
 
     /// <summary>One pass of the usage loop for Claude, at wall-clock time <paramref name="nowMs"/>.</summary>
     internal async Task ClaudeTickAsync(long nowMs, CancellationToken ct)
