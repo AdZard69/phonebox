@@ -406,8 +406,13 @@
     root.URL = URLPoly;
   }
 
-  // 15. Touch-end snap fallback for #pager when CSS scroll-snap-type is unsupported (Chromium 30/33)
-  if (!root.CSS.supports('scroll-snap-type', 'x mandatory') && root.addEventListener) {
+  // 15. Single-page swipe / scroll fallback when CSS Grid or scroll-snap-type is unsupported (Chromium 30/33)
+  var supportsGrid = !!(root.CSS && root.CSS.supports && root.CSS.supports('display', 'grid'));
+  if (!supportsGrid) {
+    root.__pbSinglePage = true;
+    root.__pbFastMs = 1000;
+  }
+  if (!root.__pbSinglePage && !root.CSS.supports('scroll-snap-type', 'x mandatory') && root.addEventListener) {
     root.addEventListener('DOMContentLoaded', function () {
       var pager = doc.getElementById('pager');
       if (!pager || !pager.addEventListener) return;

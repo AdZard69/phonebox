@@ -22,16 +22,49 @@ test('patchMainJsForKitkat injects grid cell fallback in layout and overview', (
   assert.match(patched, /night: \{ enabled: false,/);
 });
 
+test('patchMainJsForKitkat enables 1x solid-fill charts, single-page switching, and throttled timers', () => {
+  const sample = `
+    const dpr = window.devicePixelRatio || 1;
+    const grad = g.createLinearGradient(0, 0, 0, hh);
+    grad.addColorStop(0, s.color + (white ? '18' : '55'));
+    grad.addColorStop(1, s.color + '00');
+    g.fillStyle = grad;
+    return ringOn() && curPage < n ? new Set([(curPage + n - 1) % n, curPage, (curPage + 1) % n]) : new Set([curPage - 1, curPage, curPage + 1]);
+    if (sub || curPage >= mainCount) instant = true;
+    [...pager.children].forEach((sec, n) => sec.classList.toggle('sub-on', n === subOpen));
+    pager.scrollLeft = sub ? 0 : slotOf(i) * pageWidth();
+    const p = subOpen >= 0 ? subOpen : Math.min(mainCount - 1, pageAt(Math.round(pager.scrollLeft / pageWidth())));
+    if (ta !== 'auto' && ta !== 'manipulation' && !/pan-(x|left|right)/.test(ta)) return false;
+    if (dt < 700 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+    }, enabled ? E_INK_REFRESH_MS : 250);
+  `;
+  const patched = patchMainJsForKitkat(sample);
+  assert.match(patched, /const dpr = 1;/);
+  assert.ok(!patched.includes('createLinearGradient'));
+  assert.match(patched, /__pbColorAlpha/);
+  assert.match(patched, /if \(window\.__pbSinglePage\) return new Set\(\[curPage\]\)/);
+  assert.match(patched, /pb-active/);
+  assert.match(patched, /if \(ta && ta !== 'auto'/);
+  assert.match(patched, /window\.__pbFastMs \|\| 250/);
+});
+
 test('patchBasicJsForKitkat lays out shortcuts and processes uniform grids', () => {
   const sample = `
     box.append(grid);
     return { update: () => applyToggles(box) };
         grid.appendChild(e); // keeps the order
       }
+    const val = h('b', null, '—'), unit = h('small'), sub = h('div', 't-sub', ' ');
+        val.textContent = v;
+        unit.textContent = u;
+        if (o.metric === 'swap') lbl.textContent = load == null ? tp(m.label) : \`\${tp(m.label)} (\${Math.round(load)}%)\`;
+        sub.replaceChildren(h('bdi', null, m.sub?.(s) || ' '));
   `;
   const patched = patchBasicJsForKitkat(sample);
   assert.match(patched, /__pbPlaceUniformGrid\(grid, Math\.min\(cols, list\.length\), Math\.ceil\(list\.length \/ cols\), 3\)/);
   assert.match(patched, /__pbPlaceUniformGrid\(grid, cols, rows, 3\)/);
+  assert.match(patched, /subBdi\.textContent !== nsub/);
+  assert.ok(!patched.includes('sub.replaceChildren'));
 });
 
 test('transpileToChrome30 strips arrow functions, optional chaining, and const/let', () => {
@@ -59,6 +92,8 @@ test('buildKitkatJs bundles real main.js and transpiles standalone scripts clean
     assert.ok(!/new RegExp\([^;]*['"][guisvdy]*u[guisvdy]*['"]\)/.test(bundle), 'main.bundle.js must not construct RegExp with u flag');
     assert.ok(fs.existsSync(path.join(out, 'polyfills-kitkat.js')));
     assert.ok(fs.existsSync(path.join(out, 'locales.bundle.js')));
+    assert.ok(fs.readFileSync(path.join(out, 'locales.bundle.js'), 'utf8').length < 400_000, 'locales.bundle.js should inline only English for fast KitKat startup');
+    assert.ok(fs.existsSync(path.join(out, 'locales', 'tr.json')));
     assert.ok(fs.existsSync(path.join(out, 'i18n.js')));
     assert.ok(fs.existsSync(path.join(out, 'icons.js')));
   } finally {

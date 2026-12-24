@@ -95,6 +95,8 @@ test('computes percentage absolute bounds when CSS grid is unsupported', () => {
 
   assert.equal(ctx.__pbColorAlpha('#2dd4bf', 0.22), 'rgba(45,212,191,0.22)');
   assert.equal(ctx.__pbColorAlpha('#fff', 0.1), 'rgba(255,255,255,0.1)');
+  assert.equal(ctx.__pbSinglePage, true);
+  assert.equal(ctx.__pbFastMs, 1000);
 });
 
 test('provides AbortController, performance.now, isConnected, and scrollTo shims', async () => {
