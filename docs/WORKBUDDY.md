@@ -18,6 +18,15 @@ task's token and credit totals in its details (today, this month, models used)**
 details panel; it needs **Show WorkBuddy sessions** on too, since the card lives there. The PRIVACY row for WorkBuddy in
 [PRIVACY.md](../PRIVACY.md) lists what the agent reads and what it does not.
 
+A **today card** above the session list shows, for the computer's local day, how many tasks reached *completed*, how
+many files turns changed, and the added and removed line totals — four figures and a live count of working
+WorkBuddy chats. It needs **both** *Show WorkBuddy sessions* and *Show today's totals* on, and reads the same two
+folders as the per-chat answers (`~/.workbuddy/tasks` and `~/.workbuddy/changes-index`, plus the international
+edition's folders under `~/.workbuddy-ai`). A file last written before midnight is skipped with one stat, a file
+over 4 MB is skipped unread, and one pass reads at most 300 files — past that the counts carry a "+" and the next
+pass finishes the walk over the files not yet parsed. Only the five numbers reach the
+phone: no task subject, no file path or name, and no folder is ever carried.
+
 ## What it sends, and when
 
 A chat is found in one of two ways, and the same chat is never counted twice. The status files WorkBuddy's CLI writes
