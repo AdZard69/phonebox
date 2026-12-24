@@ -195,12 +195,19 @@ export function transformCssForKitkat(css, rootVars) {
   const localVars = Object.assign(Object.create(null), rootVars, collectRootVars(css));
   const root = postcss.parse(css);
 
+  root.walkAtRules('supports', (atRule) => {
+    if (/cq(?:min|max|w|h|i|b)\b/i.test(atRule.params)) {
+      atRule.remove();
+    }
+  });
+
   root.walkRules((rule) => {
     if (rule.selector.includes(':is(') || rule.selector.includes(':not(')) {
       rule.selector = downlevelSelector(rule.selector);
     }
 
     const toInsertBefore = [];
+    const seenProps = new Set();
     let hasFlex = false;
     let isGrid = false;
     let isCol = false;
@@ -213,20 +220,28 @@ export function transformCssForKitkat(css, rootVars) {
         return;
       }
 
+      const propKey = decl.prop.toLowerCase();
       let val = resolveCssVars(decl.value, localVars);
+      const hasCqUnit = /cq(?:min|max|w|h|i|b)\b/i.test(val);
+      if (decl.prop !== 'border-radius' && hasCqUnit && seenProps.has(propKey)) {
+        decl.remove();
+        return;
+      }
       val = convertHexAlphaToRgba(val);
       val = resolveMathFunctions(val);
 
       if (decl.prop === 'border-radius' && /cqmin|cqw|cqh/i.test(val)) {
         val = '14px';
       } else if (/cqmin|cqw|cqh|cqi|cqb|cqmax/i.test(val)) {
-        val = val.replace(/-?\d*\.?\d+cq(?:min|max|w|h|i|b)/gi, '12px');
+        val = val.replace(/-?\d*\.?\d+cq(?:min|max|w|h|i|b)/gi, '14px');
       } else if (val.includes('color-mix(')) {
         if (decl.prop === 'background' || decl.prop === 'background-color') val = 'rgba(255,255,255,0.08)';
         else if (decl.prop === 'border-color') val = 'rgba(255,255,255,0.2)';
         else if (decl.prop === 'color') val = localVars['--text'] || '#eef2f6';
         else val = 'none';
       }
+
+      seenProps.add(propKey);
 
       if (decl.prop === 'display') {
         const d = val.trim();
