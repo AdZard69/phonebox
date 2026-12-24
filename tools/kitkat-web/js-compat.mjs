@@ -51,6 +51,21 @@ export function patchMainJsForKitkat(source) {
     'night: { enabled: true,',
     'night: { enabled: false,',
   );
+  // Chromium 30 lacks modern TLS 1.2/1.3 & Let's Encrypt ISRG Root X1 for Open-Meteo HTTPS; use plain HTTP endpoint.
+  out = out.replace(
+    'export async function safeFetch(url, opts = {}) {\n  try {',
+    "export async function safeFetch(url, opts = {}) {\n  if (typeof url === 'string' && /^https:\\/\\/(?:api|air-quality-api|geocoding-api)\\.open-meteo\\.com\\//.test(url)) url = url.replace('https://', 'http://');\n  try {",
+  );
+  // Suppress incompatible upstream (>0.11.5, minSdk 21+) APK update prompts in KitKat flavor.
+  out = out.replace(
+    '  const appOld = u ? (mine ? olderVersion(mine, u.latest) : !!u.app) : false;',
+    '  const appOld = false;',
+  );
+  // Give #dots taps more horizontal touch jitter tolerance on Chrome 30 capacitive screens before entering scrub mode.
+  out = out.replace(
+    '    if (Math.abs(along(e) - scrubFrom.a) <= 10) return;',
+    '    if (Math.abs(along(e) - scrubFrom.a) <= 24) return;',
+  );
   // Option A (1x canvas + valid Chrome 30 rgba fill instead of 8-digit hex linear gradient that throws SyntaxError).
   out = out.replace(
     '  const dpr = window.devicePixelRatio || 1;',

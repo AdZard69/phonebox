@@ -37,6 +37,10 @@ test('patchMainJsForKitkat enables 1x solid-fill charts, single-page switching, 
     if (ta !== 'auto' && ta !== 'manipulation' && !/pan-(x|left|right)/.test(ta)) return false;
     if (dt < 700 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
     }, enabled ? E_INK_REFRESH_MS : 250);
+export async function safeFetch(url, opts = {}) {
+  try {
+    const appOld = u ? (mine ? olderVersion(mine, u.latest) : !!u.app) : false;
+    if (Math.abs(along(e) - scrubFrom.a) <= 10) return;
   `;
   const patched = patchMainJsForKitkat(sample);
   assert.match(patched, /const dpr = 1;/);
@@ -46,6 +50,9 @@ test('patchMainJsForKitkat enables 1x solid-fill charts, single-page switching, 
   assert.match(patched, /pb-active/);
   assert.match(patched, /if \(ta && ta !== 'auto'/);
   assert.match(patched, /window\.__pbFastMs \|\| 250/);
+  assert.match(patched, /open-meteo.*http:\/\//s);
+  assert.match(patched, /const appOld = false;/);
+  assert.match(patched, /<= 24/);
 });
 
 test('patchBasicJsForKitkat lays out shortcuts and processes uniform grids', () => {
