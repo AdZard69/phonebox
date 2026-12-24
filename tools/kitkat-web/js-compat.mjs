@@ -27,7 +27,7 @@ const MENTION_SUFFIX_ES5 = compileRegexPattern('/(?=$|[^\\p{L}\\p{N}_])/iu');
 export function patchMainJsForKitkat(source) {
   let out = source.replace(
     /box\.style\.gridArea\s*=\s*`\$\{at\.y \+ 1\} \/ \$\{at\.x \+ 1\} \/ span \$\{at\.h\} \/ span \$\{at\.w\}`;/,
-    "$&\n      if (window.__pbPlaceGridCell) window.__pbPlaceGridCell(box, at.x, at.y, at.w, at.h, layout.cols, layout.rows);",
+    "$&\n      if (window.__pbPlaceGridCell) window.__pbPlaceGridCell(box, at.x, at.y, at.w, at.h, layout.cols, layout.rows, 3);",
   );
   out = out.replace(
     /b\.style\.gridArea\s*=\s*`\$\{at\.y \+ 1\} \/ \$\{at\.x \+ 1\} \/ span \$\{at\.h\} \/ span \$\{at\.w\}`;/,
@@ -58,6 +58,18 @@ export function patchPcJsForKitkat(source) {
   return source.replace(
     "(?=$|[^\\\\p{L}\\\\p{N}_])`, 'iu'",
     "` + " + JSON.stringify(MENTION_SUFFIX_ES5) + ", 'i'",
+  );
+}
+
+export function patchBasicJsForKitkat(source) {
+  return source.replace(
+    '    box.append(grid);\n    return { update: () => applyToggles(box) };',
+    '    if (window.__pbPlaceGridCell) {\n' +
+    '      const dCols = Math.min(cols, list.length), dRows = Math.ceil(list.length / cols);\n' +
+    '      for (let i = 0; i < grid.children.length; i++) window.__pbPlaceGridCell(grid.children[i], i % dCols, Math.floor(i / dCols), 1, 1, dCols, dRows, 3);\n' +
+    '    }\n' +
+    '    box.append(grid);\n' +
+    '    return { update: () => applyToggles(box) };',
   );
 }
 
@@ -106,6 +118,7 @@ export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
   // 3. Bundle ES-module graph starting at main.js, then Babel-transpile to Chrome 30
   const mainEntry = path.resolve(wwwSrcDir, 'main.js');
   const pcEntry = path.resolve(wwwSrcDir, 'widgets', 'pc.js');
+  const basicEntry = path.resolve(wwwSrcDir, 'widgets', 'basic.js');
   const mainBundleRes = await esbuild.build({
     entryPoints: [mainEntry],
     bundle: true,
@@ -124,6 +137,11 @@ export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
           if (path.resolve(args.path) !== pcEntry) return null;
           const raw = await fs.promises.readFile(args.path, 'utf8');
           return { contents: patchPcJsForKitkat(raw), loader: 'js' };
+        });
+        build.onLoad({ filter: /[\\/]widgets[\\/]basic\.js$/ }, async (args) => {
+          if (path.resolve(args.path) !== basicEntry) return null;
+          const raw = await fs.promises.readFile(args.path, 'utf8');
+          return { contents: patchBasicJsForKitkat(raw), loader: 'js' };
         });
       },
     }],

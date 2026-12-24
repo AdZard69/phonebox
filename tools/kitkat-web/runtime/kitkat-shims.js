@@ -590,13 +590,27 @@
   }
 
   // 16. CSS Grid fallback helper for Chromium 30/33 (places grid children via absolute % coordinates)
-  root.__pbPlaceGridCell = function (el, x, y, w, h, cols, rows) {
+  root.__pbPlaceGridCell = function (el, x, y, w, h, cols, rows, insetPx) {
     if (root.CSS && root.CSS.supports && root.CSS.supports('display', 'grid')) return false;
+    var leftPct = (x * 100 / cols) + '%';
+    var topPct = (y * 100 / rows) + '%';
+    var widthPct = (w * 100 / cols) + '%';
+    var heightPct = (h * 100 / rows) + '%';
     el.style.position = 'absolute';
-    el.style.left = (x * 100 / cols) + '%';
-    el.style.top = (y * 100 / rows) + '%';
-    el.style.width = (w * 100 / cols) + '%';
-    el.style.height = (h * 100 / rows) + '%';
+    if (insetPx && insetPx > 0) {
+      el.style.left = 'calc(' + leftPct + ' + ' + insetPx + 'px)';
+      el.style.top = 'calc(' + topPct + ' + ' + insetPx + 'px)';
+      el.style.width = 'calc(' + widthPct + ' - ' + (insetPx * 2) + 'px)';
+      el.style.height = 'calc(' + heightPct + ' - ' + (insetPx * 2) + 'px)';
+    } else {
+      el.style.left = leftPct;
+      el.style.top = topPct;
+      el.style.width = widthPct;
+      el.style.height = heightPct;
+    }
+    if (el.setAttribute && (w <= 4 || h <= 2) && w < cols) {
+      el.setAttribute('data-compact', '1');
+    }
     return true;
   };
 })(window);

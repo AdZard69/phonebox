@@ -35,6 +35,107 @@
   font-size: calc(.6 * 24vw);
 }
 
+.pb-no-grid .w[data-compact="1"] .clock {
+  font-size: 7.5vw;
+}
+
+.pb-no-grid .w-clock {
+  padding: 6px 10px;
+}
+
+.pb-no-grid .deck-grid {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.pb-no-grid .deck-grid > .key {
+  margin: 0;
+  border-radius: 14px;
+}
+
+.pb-no-grid .q-rings {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-around;
+  justify-content: space-around;
+  padding-top: 6px;
+}
+
+.pb-no-grid .q-rings.q-rings-grid {
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  -webkit-align-content: center;
+  align-content: center;
+}
+
+.pb-no-grid .q-ring {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-flex: 1 1 0;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 6px;
+}
+
+.pb-no-grid .q-rings.q-rings-grid .q-ring {
+  -webkit-flex: 0 0 46%;
+  flex: 0 0 46%;
+  margin: 4px 2%;
+}
+
+.pb-no-grid .q-dial {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  max-width: 100%;
+  margin: 0 auto;
+  -webkit-flex: none;
+  flex: none;
+}
+
+.pb-no-grid .q-rings.q-rings-grid .q-dial {
+  width: 68px;
+  height: 68px;
+  -webkit-flex: none;
+  flex: none;
+}
+
+.pb-no-grid .q-dial svg {
+  width: 100%;
+  height: 100%;
+}
+
+.pb-no-grid .q-pct {
+  font-size: 20px;
+}
+
+.pb-no-grid .q-rings.q-rings-grid .q-pct {
+  font-size: 15px;
+}
+
+.pb-no-grid .q-meta {
+  margin-top: 6px;
+  padding-top: 0;
+}
+
+.pb-no-grid .s-list {
+  display: block;
+  overflow-y: auto;
+}
+
+.pb-no-grid .s-list > .sess {
+  min-height: 44px;
+  margin-bottom: 6px;
+}
+
 .pb-no-grid .grid,
 .pb-no-grid .ov-map {
   display: block;

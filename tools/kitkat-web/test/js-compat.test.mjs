@@ -17,7 +17,7 @@ test('patchMainJsForKitkat injects grid cell fallback in layout and overview', (
     b.style.gridArea = \`\${at.y + 1} / \${at.x + 1} / span \${at.h} / span \${at.w}\`;
   `;
   const patched = patchMainJsForKitkat(sample);
-  assert.match(patched, /__pbPlaceGridCell\(box, at\.x, at\.y, at\.w, at\.h, layout\.cols, layout\.rows\)/);
+  assert.match(patched, /__pbPlaceGridCell\(box, at\.x, at\.y, at\.w, at\.h, layout\.cols, layout\.rows, 3\)/);
   assert.match(patched, /__pbPlaceGridCell\(b, at\.x, at\.y, at\.w, at\.h, g\.cols, g\.rows\)/);
   assert.match(patched, /night: \{ enabled: false,/);
 });

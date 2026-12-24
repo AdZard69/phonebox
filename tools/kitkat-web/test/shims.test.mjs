@@ -78,6 +78,11 @@ test('computes percentage absolute bounds when CSS grid is unsupported', () => {
   assert.equal(el.style.position, 'absolute');
   assert.equal(el.style.left, '25%');
   assert.equal(el.style.width, '50%');
+
+  const insetEl = { style: {} };
+  ctx.__pbPlaceGridCell(insetEl, 0, 0, 6, 4, 12, 6, 3);
+  assert.equal(insetEl.style.left, 'calc(0% + 3px)');
+  assert.equal(insetEl.style.width, 'calc(50% - 6px)');
 });
 
 test('provides AbortController, performance.now, isConnected, and scrollTo shims', async () => {
