@@ -1207,7 +1207,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.obs.enable": "OBS 연결(<b>OBS</b> 위젯, 방송 중 표시 위젯 및 규칙에 사용)",
       "s.obs.hint": "에 OBS: 도구 › WebSocket 서버 설정 › <i>WebSocket 서버 사용하기</i>암호를 입력하세요. <i>연결 정보 보이기</i>.",
       "s.battery.leadTail": "외부에서 전원을 제어합니다. 전용 충전기에 연결된 <b>Home Assistant 스마트 플러그</b>나 전원을 켜고 끄는 <b>단축키</b> 두 개를 사용하세요. 예를 들어 포트별로 전원을 제어할 수 있는 USB 허브에는 <code>uhubctl</code>을 사용할 수 있습니다. USB 전원이 꺼져도 패널은 Wi-Fi로 계속 작동합니다.",
-      "s.wifi.lead": "핸드폰을 한 번 연결하여 페어링합니다. USB 이것을 켜고 (재시작) 또는 케이블 없이: <b>핸드폰을 페어링 Wi-Fi</b> 표시 QR 핸드폰은 이 PC와 HTTPS로 통신하고, 이 PC의 인증서만 신뢰하며 비밀 키를 제시해야 합니다. 핸드폰과 이 PC는 동일한 네트워크에 있어야 하거나 둘 다 암호화된 네트워 <a href=\"https://tailscale.com\" target=\"_blank\" rel=\"noopener\">Tailscale</a>또한 다른 장소에서 또는 별도의 작동 Wi-Fi 네트워크 Windows 방화벽이 한 번만 물어보고 &mdash; 허용합니다 (네트워크 유형을 선택하십시오 Tailscale 너무나도.",
+      "s.wifi.lead": "위 옵션을 켜고 ‘저장’을 클릭한 다음 ‘다시 시작하여 적용’을 클릭하세요. 핸드폰을 PC에 USB로 한 번 연결하면 페어링됩니다. 케이블 없이 페어링하려면 <b>Wi-Fi로 핸드폰 페어링</b>을 클릭한 뒤 화면에 표시된 QR 코드를 핸드폰 카메라로 스캔하세요. 페어링 후 핸드폰은 HTTPS로 이 PC와 통신합니다. 이 PC의 인증서만 신뢰하며, 연결할 때 비밀 키를 제시해야 합니다. 핸드폰과 PC를 같은 네트워크에 연결하세요. 두 기기에서 모두 <a href=\"https://tailscale.com\" target=\"_blank\" rel=\"noopener\">Tailscale</a>을 사용하면 서로 다른 장소나 Wi-Fi 네트워크에서도 연결할 수 있습니다. 처음 연결할 때 Windows 방화벽 알림이 뜨면 액세스를 허용하세요. Tailscale을 사용하는 경우 해당 네트워크 유형도 선택하세요.",
       "s.upd.checksBefore": "체크",
       "s.upd.checksAfter": "6시간마다 GitHub에서 확인합니다. 핸드폰 앱은 별도 확인 없이 USB로 설치되며, 에이전트는 자체 파일을 교체한 후 다시 시작됩니다.",
       "s.k.argsPlaceholderWindows": "예를 들어 -d D:\\Projects claude",
