@@ -318,9 +318,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.kiro.title": "Kiro 세션",
       "s.kiro.hint": "최근 Kiro 세션(IDE 및 CLI)을 AI 세션 위젯에 표시합니다(기본값은 꺼짐). Kiro는 세션을 ~/.kiro/sessions에 보관하고, 실행 중인 Kiro는 열려 있는 각 세션에 임대를 유지합니다(~/.kiro/session-leases). 행에는 작업 공간 폴더, 상태(작업 중, 승인 대기 중, 유휴), 모델, 세션이 사용한 크레딧과 컨텍스트 사용률이 표시되며, 프롬프트, 답변, 도구 인수는 행에 표시되지 않습니다. Kiro 요금제 사용량(이번 달 한도 중 사용한 크레딧)은 AI 할당량 위젯의 \"Kiro\" 제공자이며 IDE 자체 로그에서 읽습니다.",
       "s.kiro.sessions": "Kiro 세션 표시",
-      "s.kiro.shareSessionTitles": "휴대폰에 Kiro 세션 제목 표시(Kiro는 채팅마다 제목을 작성합니다)",
-      "s.kiro.shareConversation": "휴대폰에 대화 표시(최근 프롬프트, Kiro의 답변 및 마지막 단계의 이름, 세션을 열 때 해당 세션의 messages.jsonl에서 읽음)",
-      "s.opencode.shareConversation": "휴대폰에 대화 표시(최근 프롬프트, OpenCode의 답변 및 마지막 단계의 이름, 세션을 열 때 해당 세션의 messages.jsonl에서 읽음)"
+      "s.kiro.shareSessionTitles": "핸드폰에 Kiro 세션 제목 표시(Kiro는 채팅마다 제목을 작성합니다)",
+      "s.kiro.shareConversation": "핸드폰에 대화 표시(최근 프롬프트, Kiro의 답변 및 마지막 단계의 이름, 세션을 열 때 해당 세션의 messages.jsonl에서 읽음)",
+      "s.opencode.shareConversation": "핸드폰에 대화 표시(최근 프롬프트, OpenCode의 답변 및 마지막 단계의 이름, 세션을 열 때 해당 세션의 messages.jsonl에서 읽음)"
     },
     "catalog": {
       "Kiro": "Kiro"
@@ -329,8 +329,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Session credits": "세션 크레딧",
       "Context used": "사용한 컨텍스트",
       "Credits are for this session; the plan's usage is on the AI quotas widget.": "크레딧은 이 세션의 것입니다. 요금제 사용량은 AI 할당량 위젯에 있습니다.",
-      "The conversation is off. Turn it on in Settings › General › Kiro sessions › Show the conversation on the phone.": "대화가 꺼져 있습니다. 설정 › 일반 › Kiro 세션 › 휴대폰에 대화 표시에서 켜십시오.",
-      "The conversation is off. Turn it on in Settings › General › OpenCode › Show the conversation on the phone.": "대화가 꺼져 있습니다. 설정 › 일반 › OpenCode 세션 › 휴대폰에 대화 표시에서 켜십시오."
+      "The conversation is off. Turn it on in Settings › General › Kiro sessions › Show the conversation on the phone.": "대화가 꺼져 있습니다. 설정 › 일반 › Kiro 세션 › 핸드폰에 대화 표시에서 켜십시오.",
+      "The conversation is off. Turn it on in Settings › General › OpenCode › Show the conversation on the phone.": "대화가 꺼져 있습니다. 설정 › 일반 › OpenCode 세션 › 핸드폰에 대화 표시에서 켜십시오."
     }
   },
   "id": {

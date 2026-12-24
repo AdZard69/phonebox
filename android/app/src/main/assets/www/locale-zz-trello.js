@@ -429,7 +429,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "strings": {
       "s.trello.title": "Trello",
       "s.trello.enable": "Trello 연결 (작업 보드 위젯과 \"Trello 카드 마감\" 규칙용)",
-      "s.trello.hint": "읽기 전용: 에이전트는 작업 보드 위젯이나 켜진 규칙이 사용하는 동안에만 5분마다 나에게 배정된 열린 카드를 읽으며, Trello에서 아무것도 바꾸지 않습니다. 직접 만든 Power-Up의 API 키와 읽기 전용 토큰을 붙여 넣으세요. 이 값들은 쓰기 전용입니다: 이 페이지에 다시 표시되지 않으며, api.trello.com으로만 전송되고 휴대폰이나 로그로는 절대 가지 않습니다. 단계별 안내: docs/TRELLO.md.",
+      "s.trello.hint": "읽기 전용: 에이전트는 작업 보드 위젯이나 켜진 규칙이 사용하는 동안에만 5분마다 나에게 배정된 열린 카드를 읽으며, Trello에서 아무것도 바꾸지 않습니다. 직접 만든 Power-Up의 API 키와 읽기 전용 토큰을 붙여 넣으세요. 이 값들은 쓰기 전용입니다: 이 페이지에 다시 표시되지 않으며, api.trello.com으로만 전송되고 핸드폰이나 로그로는 절대 가지 않습니다. 단계별 안내: docs/TRELLO.md.",
       "s.trello.key": "API 키",
       "s.trello.token": "토큰",
       "s.trello.removeKey": "저장된 키 제거",

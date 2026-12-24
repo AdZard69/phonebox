@@ -575,7 +575,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "strings": {
       "s.isp.title": "인터넷 공유기",
       "s.freebox.enable": "Freebox 읽기",
-      "s.freebox.hint": "읽기 전용이며, 이 컴퓨터의 네트워크에 있는 Free(프랑스)의 Freebox용입니다. 기기 전면에서 PhoneBox를 수락할지 한 번만 묻습니다. 부여된 접근 권한은 이 컴퓨터에만 남고 휴대폰으로는 전달되지 않습니다. 철회하려면 Freebox OS › Gestion des accès › Applications에서 PhoneBox를 제거하세요. 활성화된 페이지가 위젯을 표시하는 동안에만 기기에 요청합니다. docs/FREEBOX.md를 참조하세요.",
+      "s.freebox.hint": "읽기 전용이며, 이 컴퓨터의 네트워크에 있는 Free(프랑스)의 Freebox용입니다. 기기 전면에서 PhoneBox를 수락할지 한 번만 묻습니다. 부여된 접근 권한은 이 컴퓨터에만 남고 핸드폰으로는 전달되지 않습니다. 철회하려면 Freebox OS › Gestion des accès › Applications에서 PhoneBox를 제거하세요. 활성화된 페이지가 위젯을 표시하는 동안에만 기기에 요청합니다. docs/FREEBOX.md를 참조하세요.",
       "s.freebox.connect": "Freebox 연결",
       "s.freebox.accept": "Freebox에서 직접 요청을 수락하세요",
       "s.freebox.denied": "Freebox에서 요청이 거부되었습니다",

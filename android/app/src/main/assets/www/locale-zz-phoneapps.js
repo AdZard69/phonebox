@@ -367,7 +367,7 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "이 기기의 앱, 탭하면 열립니다. 패널이 홈 화면일 때 첫 페이지로 좋습니다."
     },
     "panel": {
-      "Turn on badges on this phone": "이 휴대전화에서 배지 켜기",
+      "Turn on badges on this phone": "이 핸드폰에서 배지 켜기",
       "New notifications": "새 알림",
       "New notifications: {n}": "새 알림: {n}"
     }

@@ -647,15 +647,15 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "호출 {n}회"
     },
     "strings": {
-      "s.workbuddy.alwaysAllow": "이 컴퓨터의 파일을 읽기만 하는 요청(읽기, 목록 보기, 검색)에 대해 휴대폰에 \"항상 허용\"을 표시합니다. 작업 공간과 도구는 이 컴퓨터에 기억되며, 이후 일치하는 요청은 카드 없이 허용됩니다.",
+      "s.workbuddy.alwaysAllow": "이 컴퓨터의 파일을 읽기만 하는 요청(읽기, 목록 보기, 검색)에 대해 핸드폰에 \"항상 허용\"을 표시합니다. 작업 공간과 도구는 이 컴퓨터에 기억되며, 이후 일치하는 요청은 카드 없이 허용됩니다.",
       "s.workbuddy.alwaysList": "항상 허용됨(작업 공간과 도구)",
       "s.workbuddy.alwaysNone": "기억된 항목이 없습니다.",
       "s.workbuddy.alwaysForget": "삭제",
       "s.workbuddy.alwaysForgetAll": "모두 삭제",
       "s.workbuddy.alwaysError": "항상 허용 목록을 읽거나 변경할 수 없습니다",
       "s.workbuddy.quickReplies": "빠른 답변",
-      "s.workbuddy.quickRepliesList": "입력해야 하는 양식에서 전화의 입력 창 옆에 표시되는 짧은 답변입니다. 한 줄에 하나씩. 80자 이하의 답변을 최대 6개까지 등록할 수 있으며, 목록이 비어 있으면 기능이 꺼집니다. 선택지가 고정된 양식은 변경되지 않습니다.",
-      "s.workbuddy.answerElicitations": "휴대폰에서 WorkBuddy 양식에 답변하기",
+      "s.workbuddy.quickRepliesList": "직접 입력하는 양식에서 핸드폰 입력란 옆에 표시할 짧은 답변입니다. 한 줄에 하나씩, 각 80자 이내로 최대 6개까지 등록하세요. 목록을 비우면 기능이 꺼집니다. 선택지가 정해진 양식에는 영향을 주지 않습니다.",
+      "s.workbuddy.answerElicitations": "핸드폰에서 WorkBuddy 양식에 답변하기",
       "s.workbuddy.answerElicitationsHint": "두 스위치가 모두 켜져 있어야 합니다. 훅은 settings.json에 수동으로 추가됩니다.",
       "s.workbuddy.quickRepliesNone": "아직 빠른 답변이 없습니다."
     }

@@ -351,7 +351,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.copilot.hint": "AI 세션 위젯에 GitHub Copilot 앱 및 CLI 세션을 표시합니다(기본적으로 꺼짐). PhoneBox는 세션 메타데이터만 읽으며 프롬프트나 응답은 읽지 않습니다. Windows에서는 WSL 감시가 실행 중인 배포판만 읽습니다. Copilot 할당량은 다른 AI 할당량 제공자와 함께 구성합니다.",
       "s.copilot.sessions": "이 컴퓨터의 GitHub Copilot 세션 표시",
       "s.copilot.watchWsl": "실행 중인 WSL 배포판의 GitHub Copilot 세션 감시(Windows 전용, 호스트 스위치 없이 작동, 중지된 배포판은 시작하지 않음)",
-      "s.copilot.shareSessionTitles": "휴대폰에 GitHub Copilot 세션 제목 표시(기본적으로 꺼짐)"
+      "s.copilot.shareSessionTitles": "핸드폰에 GitHub Copilot 세션 제목 표시(기본적으로 꺼짐)"
     },
     "catalog": {
       "Copilot": "Copilot"
