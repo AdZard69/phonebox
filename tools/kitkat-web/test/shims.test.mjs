@@ -97,6 +97,44 @@ test('computes percentage absolute bounds when CSS grid is unsupported', () => {
   assert.equal(ctx.__pbColorAlpha('#fff', 0.1), 'rgba(255,255,255,0.1)');
   assert.equal(ctx.__pbSinglePage, true);
   assert.equal(ctx.__pbFastMs, 1000);
+
+  const tBox = { style: {} };
+  const tLbl = { style: {} };
+  ctx.__pbTintCard(tBox, tLbl, '#f59e0b');
+  assert.equal(tLbl.style.color, '#f59e0b');
+  assert.equal(tBox.style.borderColor, 'rgba(245,158,11,0.4)');
+  assert.equal(tBox.style.background, 'rgba(245,158,11,0.06)');
+
+  const wrap = { style: {} };
+  const toggled = {};
+  const mediaBox = {
+    clientWidth: 617,
+    clientHeight: 537,
+    classList: { toggle(c, on) { toggled[c] = !!on; } },
+    querySelector: (s) => (s === '.art-wrap' ? wrap : null),
+  };
+  ctx.__pbFitMediaLayout(mediaBox, { naturalWidth: 336, naturalHeight: 188 });
+  assert.equal(toggled['pb-media-col'], true);
+  assert.equal(toggled['pb-media-lg'], true);
+  assert.ok(parseInt(wrap.style.width, 10) >= 400);
+  assert.ok(parseInt(wrap.style.height, 10) >= 220);
+
+  if (typeof Intl === 'object' && Intl.DateTimeFormat) {
+    const FakeIntl = {
+      DateTimeFormat: function (_loc, opts) {
+        this._opts = opts;
+        this.format = () => '25/12/2026 03:48';
+      },
+    };
+    FakeIntl.DateTimeFormat.prototype = {};
+    FakeIntl.DateTimeFormat.supportedLocalesOf = () => ['en-GB'];
+    const ctxIntl = runShims({ Intl: FakeIntl });
+    const dtf = new ctxIntl.Intl.DateTimeFormat('en-GB', { hourCycle: 'h23' });
+    assert.equal(dtf._opts.hour12, false);
+    const parts = Object.fromEntries(dtf.formatToParts(new Date()).map((x) => [x.type, x.value]));
+    assert.equal(parts.hour, '03');
+    assert.equal(parts.minute, '48');
+  }
 });
 
 test('provides AbortController, performance.now, isConnected, and scrollTo shims', async () => {

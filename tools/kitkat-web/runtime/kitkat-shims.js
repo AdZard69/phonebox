@@ -641,4 +641,80 @@
     if (isNaN(r) || isNaN(g) || isNaN(b)) return 'rgba(45,212,191,' + alpha + ')';
     return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
   };
+
+  // 16c. Intl.DateTimeFormat formatToParts & hour12 fallback for Chromium 30-56 (World Clocks)
+  if (root.Intl && typeof root.Intl.DateTimeFormat === 'function' &&
+      root.Intl.DateTimeFormat.prototype && !root.Intl.DateTimeFormat.prototype.formatToParts) {
+    var NativeDTF = root.Intl.DateTimeFormat;
+    var PatchedDTF = function DateTimeFormat(locales, options) {
+      var opts = options;
+      if (opts && typeof opts === 'object' && 'hourCycle' in opts) {
+        opts = Object.assign ? Object.assign({}, opts) : JSON.parse(JSON.stringify(opts));
+        if (opts.hourCycle === 'h23' || opts.hourCycle === 'h24') opts.hour12 = false;
+        delete opts.hourCycle;
+      }
+      if (this instanceof PatchedDTF) return new NativeDTF(locales, opts);
+      return NativeDTF(locales, opts);
+    };
+    PatchedDTF.prototype = NativeDTF.prototype;
+    PatchedDTF.supportedLocalesOf = NativeDTF.supportedLocalesOf;
+    NativeDTF.prototype.formatToParts = function (date) {
+      var str = String(this.format(date == null ? new Date() : date) || '');
+      var m = /(\d{1,2})\D(\d{1,2})\D(\d{4})\D+(\d{1,2}):(\d{2})/.exec(str);
+      if (m) {
+        return [
+          { type: 'day', value: m[1] },
+          { type: 'month', value: m[2] },
+          { type: 'year', value: m[3] },
+          { type: 'hour', value: m[4] },
+          { type: 'minute', value: m[5] },
+        ];
+      }
+      return [];
+    };
+    root.Intl.DateTimeFormat = PatchedDTF;
+  }
+
+  // Direct inline card/label accent tinting where Chromium 30 lacks CSS custom property resolution
+  root.__pbTintCard = function (box, labelEl, hex) {
+    if (!box || !hex) return;
+    if (labelEl) labelEl.style.color = hex;
+    box.style.borderColor = root.__pbColorAlpha(hex, 0.40);
+    box.style.background = root.__pbColorAlpha(hex, 0.06);
+  };
+
+  // Responsive Media layout & aspect-ratio fit for Chromium 30 (which lacks object-fit and container units)
+  root.__pbFitMediaLayout = function (box, img) {
+    if (!box || !box.classList) return;
+    if (root.CSS && root.CSS.supports && root.CSS.supports('height', '1cqh')) return;
+    var bw = box.clientWidth || 0;
+    var bh = box.clientHeight || 0;
+    if (!bw || !bh) return;
+    var stack = bh >= 240;
+    box.classList.toggle('pb-media-col', stack);
+    box.classList.toggle('pb-media-lg', stack && bw >= 500 && bh >= 400);
+    var wrap = box.querySelector && box.querySelector('.art-wrap');
+    if (!wrap) return;
+    var nw = img && img.naturalWidth > 0 ? img.naturalWidth : 16;
+    var nh = img && img.naturalHeight > 0 ? img.naturalHeight : 9;
+    var maxW, maxH;
+    if (!stack) {
+      maxW = maxH = Math.max(56, Math.min(108, bh - 92));
+    } else if (bw >= 500 && bh >= 400) {
+      maxW = Math.min(480, bw - 56);
+      maxH = Math.min(258, bh - 230);
+    } else {
+      maxW = Math.min(360, bw - 36);
+      maxH = Math.min(144, bh - 208);
+    }
+    var ratio = nw / nh;
+    var w = maxW;
+    var h = Math.round(w / ratio);
+    if (h > maxH) {
+      h = maxH;
+      w = Math.round(h * ratio);
+    }
+    wrap.style.width = Math.max(64, w) + 'px';
+    wrap.style.height = Math.max(64, h) + 'px';
+  };
 })(window);
