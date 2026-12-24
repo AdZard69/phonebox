@@ -125,6 +125,7 @@ people who proposed or prototyped something are credited in the [changelog](../C
 - **Windows: DDC/CI stays off after it stopped the computer** ([#2250](https://github.com/ersinkoc/phonebox/pull/2250)): to confirm on a computer that crashes: Windows' `ShutdownTime` stays as it was after a blue screen, and changes after a shutdown with Fast Startup.
 - **Synology in the NAS widget, to try** ([#2253](https://github.com/ersinkoc/phonebox/pull/2253), merged): signing in with an administrator account that has every application denied. The author tried it on a DS218+ with DSM 7.4.1, but with other rights and before the login's `session` field was removed.
 - **E-ink: a High contrast choice** ([#2273](https://github.com/ersinkoc/phonebox/issues/2273), accepted 2026-12-23): below **E-ink screen**, off by default: solid black outlines, no tints, darker tracks, stronger chart lines and a clear approval card on the White theme. Written for Chromium 80. The reporter was asked to open the pull request.
+- **Task board: GitHub issue task lists as a source** ([#2404](https://github.com/ersinkoc/phonebox/issues/2404), accepted 2026-12-25, claimed by its reporter @vualdirr1): open issues with a chosen label in chosen repositories, read through `gh` only while such a widget is on an enabled page; swipe or arrows on the title bar change the issue. Read-only first; ticking a task from the phone later, behind its own switch.
 - **Task board: Microsoft To Do as a source** ([#2283](https://github.com/ersinkoc/phonebox/issues/2283), accepted 2026-12-23): next to Trello in the same widget, read-only first (`Tasks.Read`), with the user's own client ID. Changing tasks comes second, behind a switch that is off by default. An official app registration is the owner's decision. The read-only part is in review ([#2334](https://github.com/ersinkoc/phonebox/pull/2334)).
 - **Trackpad gestures and scrolling on Linux, other desktops** ([#2294](https://github.com/ersinkoc/phonebox/pull/2294), [#2315](https://github.com/ersinkoc/phonebox/pull/2315)): merged and tried on Hyprland; reports from KDE Plasma, GNOME and X11 are welcome.
 - **Clock an hour off with old time zone rules in the web view** ([#2272](https://github.com/ersinkoc/phonebox/issues/2272), waiting on the reporter): British Columbia stays on UTC−7 since 2026 (and Alberta on UTC−6), and an older Android WebView doesn't know. [#2341](https://github.com/ersinkoc/phonebox/pull/2341) adds a switch for the computer's time zone; whether it helps is for the reporter to say.
@@ -249,8 +250,8 @@ people who proposed or prototyped something are credited in the [changelog](../C
   widget (a per-widget option, off by default, only on widgets without a tap action) or by a rule's existing `goto`
   with *While active*; out of the dots, the page bar and the overview. Layout only: nothing new is sent to the agent.
 - **Rules: more conditions** ([#943](https://github.com/ersinkoc/phonebox/issues/943)): `not`, all / any, a hold after
-  the condition ends, the sentence under each rule and the phone's battery level are in; next, window and media title
-  conditions (matched on the computer only and never sent to the phone) and Discord voice state while connected. No
+  the condition ends, the sentence under each rule, the phone's battery level, Discord voice, and the window title and
+  website in front are in; next, a media title condition (matched on the computer only, never sent to the phone). No
   "open an app" action: the `shortcut` action covers it.
 - **Rules: screen off while the computer is idle** ([#944](https://github.com/ersinkoc/phonebox/issues/944)): an
   option on the `night` action, off by default, over adb on the phone chosen in **Phone to use** only; it wakes only a
