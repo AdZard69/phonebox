@@ -31,7 +31,10 @@ export function patchMainJsForKitkat(source) {
   );
   out = out.replace(
     /b\.style\.gridArea\s*=\s*`\$\{at\.y \+ 1\} \/ \$\{at\.x \+ 1\} \/ span \$\{at\.h\} \/ span \$\{at\.w\}`;/,
-    "$&\n      if (window.__pbPlaceGridCell) window.__pbPlaceGridCell(b, at.x, at.y, at.w, at.h, g.cols, g.rows);",
+    "const __PB_OV_COL = { clock: '#38bdf8', media: '#fb7185', stat: '#2dd4bf', chart: '#a3e635', meters: '#a78bfa', quotas: '#38bdf8', sessions: '#d97757', github: '#a78bfa', processes: '#f472b6', shortcuts: '#f59e0b', forecast: '#38bdf8', weather: '#fbbf24', pomodoro: '#ef4444', note: '#facc15', worldclock: '#60a5fa', calendar: '#2dd4bf' };\n" +
+    "      if (__PB_OV_COL[w.type]) b.style.color = __PB_OV_COL[w.type];\n" +
+    "      $&\n" +
+    "      if (window.__pbPlaceGridCell) window.__pbPlaceGridCell(b, at.x, at.y, at.w, at.h, g.cols, g.rows);",
   );
   out = out.replace(
     /s\.dataset\.icon\s*=\s*name;/,
@@ -73,7 +76,7 @@ export function patchMainJsForKitkat(source) {
   );
   out = out.replace(
     "    const grad = g.createLinearGradient(0, 0, 0, hh);\n    grad.addColorStop(0, s.color + (white ? '18' : '55'));\n    grad.addColorStop(1, s.color + '00');\n    g.fillStyle = grad;",
-    "    g.fillStyle = window.__pbColorAlpha ? window.__pbColorAlpha(s.color, white ? 0.1 : 0.22) : s.color;",
+    "    g.fillStyle = window.__pbColorAlpha ? window.__pbColorAlpha(s.color, white ? 0.1 : 0.30) : s.color;",
   );
   // Skip redundant status bar DOM rebuilds + forced scrollWidth layout reflows when text/limits did not change.
   out = out.replace(
@@ -121,6 +124,46 @@ export function patchMainJsForKitkat(source) {
     '  }, enabled ? E_INK_REFRESH_MS : 250);',
     '  }, enabled ? E_INK_REFRESH_MS : (window.__pbFastMs || 250));',
   );
+  // Restore Chrome 30 color support: comma hsl(), semantic weather icon colors, shortcut & ambient colors.
+  out = out.replace(
+    '  return `hsl(${x} 70% 65%)`;',
+    '  return `hsl(${x}, 70%, 65%)`;',
+  );
+  out = out.replace(
+    "export const setAmbient = (rgb) => document.documentElement.style.setProperty('--ambient', (artTint && rgb) || DEFAULT_AMBIENT);",
+    "export const setAmbient = (rgb) => {\n" +
+    "  const __amb = (artTint && rgb) || DEFAULT_AMBIENT;\n" +
+    "  document.documentElement.style.setProperty('--ambient', __amb);\n" +
+    "  if (document.body && document.documentElement.classList.contains('pb-no-grid')) {\n" +
+    "    document.body.style.backgroundImage = `radial-gradient(circle at 76% 26%, rgba(${__amb}, 0.24), rgba(${__amb}, 0.07) 42%, transparent 70%)`;\n" +
+    "    document.querySelectorAll('.w-media .m-app').forEach((n) => { n.style.color = `rgb(${__amb})`; });\n" +
+    "  }\n" +
+    "};",
+  );
+  out = out.replace(
+    "export function emo(e, cls = '') { const n = emojiIcon(e); return n ? icon(n, cls) : document.createTextNode(e == null ? '' : String(e)); }",
+    "const __PB_EMO_COL = { sun: '#fbbf24', 'cloud-sun': '#fbbf24', sunrise: '#fb923c', moon: '#a5b4fc', 'cloud-rain': '#38bdf8', 'cloud-sun-rain': '#38bdf8', droplet: '#38bdf8', 'cloud-lightning': '#f59e0b', snowflake: '#bae6fd', flame: '#fb7185', 'circle-check': '#4ade80', 'circle-x': '#f87171', warn: '#fbbf24', cloudy: '#94a3b8', 'cloud-fog': '#94a3b8', sprout: '#4ade80', zap: '#facc15' };\n" +
+    "export function emo(e, cls = '') { const n = emojiIcon(e); if (!n) return document.createTextNode(e == null ? '' : String(e)); const el = icon(n, cls); if (__PB_EMO_COL[n]) el.style.color = __PB_EMO_COL[n]; return el; }",
+  );
+  out = out.replace(
+    'export function keyButton(s, { cover = false, label = true } = {}) {',
+    'const __pbApplyKeyColor = (b, icon, colorVal, coverUpload) => {\n' +
+    '  const c = colorVal || \'#38bdf8\';\n' +
+    '  if (coverUpload) { b.style.borderColor = \'\'; b.style.background = \'\'; if (icon) icon.style.color = \'\'; return; }\n' +
+    '  b.style.borderColor = window.__pbColorAlpha ? window.__pbColorAlpha(c, 0.52) : c;\n' +
+    '  b.style.background = window.__pbColorAlpha ? window.__pbColorAlpha(c, 0.15) : \'\';\n' +
+    '  if (icon) icon.style.color = c;\n' +
+    '};\n' +
+    'export function keyButton(s, { cover = false, label = true } = {}) {',
+  );
+  out = out.replace(
+    "  b.style.setProperty('--k', s.color || '#6b7280');",
+    "  b.style.setProperty('--k', s.color || '#6b7280');\n  __pbApplyKeyColor(b, icon, s.color, cover && s.iconUpload === true);",
+  );
+  out = out.replace(
+    "  b.querySelector('.k-label').textContent = s.label;",
+    "  __pbApplyKeyColor(b, icon, s.color, cover && s.iconUpload === true);\n  b.querySelector('.k-label').textContent = s.label;",
+  );
   return out;
 }
 
@@ -149,6 +192,72 @@ export function patchBasicJsForKitkat(source) {
   out = out.replace(
     "        val.textContent = v;\n        unit.textContent = u;\n        if (o.metric === 'swap') lbl.textContent = load == null ? tp(m.label) : `${tp(m.label)} (${Math.round(load)}%)`;\n        sub.replaceChildren(h('bdi', null, m.sub?.(s) || ' '));",
     "        if (val.textContent !== v) val.textContent = v;\n        if (unit.textContent !== u) unit.textContent = u;\n        if (o.metric === 'swap') { const nl = load == null ? tp(m.label) : `${tp(m.label)} (${Math.round(load)}%)`; if (lbl.textContent !== nl) lbl.textContent = nl; }\n        const nsub = m.sub?.(s) || ' ';\n        if (subBdi.textContent !== nsub) subBdi.textContent = nsub;",
+  );
+  // Restore per-widget brand/metric colors where Chrome 30 cannot resolve var(--c) / var(--q) inline
+  out = out.replace(
+    "    box.append(canvas, lbl, h('div', 't-val', val, unit), sub);",
+    "    box.append(canvas, lbl, h('div', 't-val', val, unit), sub);\n    if (window.__pbTintCard) window.__pbTintCard(box, lbl, c);",
+  );
+  out = out.replace(
+    "      theme() { c = color(m.color); box.style.setProperty('--c', c); },",
+    "      theme() { c = color(m.color); box.style.setProperty('--c', c); if (window.__pbTintCard) window.__pbTintCard(box, lbl, c); },",
+  );
+  out = out.replace(
+    "    const head = h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));\n    const main = h('div', 's-main');\n    const canvas = h('canvas');\n    box.append(head, main, canvas);",
+    "    const head = h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));\n    const main = h('div', 's-main');\n    const canvas = h('canvas');\n    box.append(head, main, canvas);\n    if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, color((single || METRICS[keys[0]]).color));",
+  );
+  out = out.replace(
+    "      theme() { box.style.setProperty('--c', color((single || METRICS[keys[0]]).color)); },",
+    "      theme() { const __cc = color((single || METRICS[keys[0]]).color); box.style.setProperty('--c', __cc); if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, __cc); },",
+  );
+  out = out.replace(
+    "    const meter = (name, txt, pct, c) => {\n      const e = h('div', 'meter', h('div', 'm-row', h('span', null, name), h('span', null, txt)), h('div', 'track', h('i')));\n      e.querySelector('i').style.width = Math.min(100, pct) + '%';\n      if (c) e.style.setProperty('--c', c);\n      return e;\n    };",
+    "    if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, cssVar('--ram'));\n    const meter = (name, txt, pct, c) => {\n      const e = h('div', 'meter', h('div', 'm-row', h('span', null, name), h('span', null, txt)), h('div', 'track', h('i')));\n      const __bar = e.querySelector('i');\n      __bar.style.width = Math.min(100, pct) + '%';\n      __bar.style.background = c || cssVar('--ram');\n      if (c) e.style.setProperty('--c', c);\n      return e;\n    };",
+  );
+  out = out.replace(
+    "meter(dk.name === '/' ? tp('DISK') : dk.name, Math.round((dk.usedGb / dk.totalGb) * 100) + '%', (dk.usedGb / dk.totalGb) * 100, '#94a3b8')",
+    "meter(dk.name === '/' ? tp('DISK') : dk.name, Math.round((dk.usedGb / dk.totalGb) * 100) + '%', (dk.usedGb / dk.totalGb) * 100, cssVar('--up'))",
+  );
+  out = out.replace(
+    "        const st = Q_STYLE[p.id.split('@')[0]] || { color: '#94a3b8', logo: '●' };\n        const card = h('div', 'q-card' + (p.limits.length >= 4 ? ' q-card-compact' : ''));\n        card.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);\n        card.style.flex = needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, p.limits.length) + 0.3);\n        card.appendChild(h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),\n          p.updatedAt ? h('span', 'q-upd', fmtDur(Date.now() - p.updatedAt) + ' ago') : null));",
+    "        const st = Q_STYLE[p.id.split('@')[0]] || { color: '#94a3b8', logo: '●' };\n        const card = h('div', 'q-card' + (p.limits.length >= 4 ? ' q-card-compact' : ''));\n        const __qCol = document.body.dataset.theme === 'white' ? st.light || '#94a3b8' : st.color;\n        card.style.setProperty('--q', __qCol);\n        if (window.__pbTintCard) window.__pbTintCard(card, null, __qCol);\n        card.style.flex = needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, p.limits.length) + 0.3);\n        const __qHead = h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),\n          p.updatedAt ? h('span', 'q-upd', fmtDur(Date.now() - p.updatedAt) + ' ago') : null);\n        __qHead.firstChild.style.color = __qCol;\n        const __qPlan = __qHead.querySelector('.q-plan');\n        if (__qPlan) {\n          __qPlan.style.color = __qCol;\n          if (window.__pbColorAlpha) __qPlan.style.background = window.__pbColorAlpha(__qCol, 0.16);\n        }\n        card.appendChild(__qHead);",
+  );
+  out = out.replace(
+    '          dial.innerHTML = ringSvg(l.percent, pace?.elapsed); // numbers only',
+    "          dial.innerHTML = ringSvg(l.percent, pace?.elapsed); // numbers only\n          const __fg = dial.querySelector('.fg');\n          if (__fg) __fg.style.stroke = (l.percent >= 95 || l.severity === 'critical') ? '#ef4444' : (l.percent >= 80 || l.severity === 'warning') ? '#f59e0b' : __qCol;",
+  );
+  out = out.replace(
+    "    box.style.setProperty('--c', '#f472b6');\n    box.append(h('div', 'p-head', h('span', 's-label', t('w.processes')), sum, seg), grid);",
+    "    box.style.setProperty('--c', '#f472b6');\n    const __pHead = h('div', 'p-head', h('span', 's-label', t('w.processes')), sum, seg);\n    __pHead.firstChild.style.color = '#f472b6';\n    box.append(__pHead, grid);",
+  );
+  // Media vertical thumbnail stacking + aspect-ratio fit without Chrome 30 squishing
+  out = out.replace(
+    "    img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); setArtColor(averageColor(img)); });",
+    "    if (window.__pbFitMediaLayout) { window.__pbFitMediaLayout(box, img); setTimeout(() => window.__pbFitMediaLayout(box, img), 60); }\n" +
+    "    img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); if (window.__pbFitMediaLayout) window.__pbFitMediaLayout(box, img); setArtColor(averageColor(img)); });",
+  );
+  // Sessions & GitHub & Calendar & Pomodoro color tinting + WorldClock Chrome 30 hour12 compatibility
+  out = out.replace(
+    "    const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), light, sum);\n    // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)\n    const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));\n    box.append(head, list);\n    box.style.setProperty('--c', '#d97757');",
+    "    const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), light, sum);\n    // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)\n    const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));\n    box.append(head, list);\n    box.style.setProperty('--c', '#d97757');\n    if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, '#d97757');",
+  );
+  out = out.replace(
+    "    box.append(h('div', 'w-head', h('span', 's-label', 'GitHub'), user, bell),",
+    "    const __ghHead = h('div', 'w-head', h('span', 's-label', 'GitHub'), user, bell);\n    if (window.__pbTintCard) window.__pbTintCard(box, __ghHead.firstChild, '#a78bfa');\n    box.append(__ghHead,",
+  );
+  out = out.replace(
+    "try { fmt = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); } catch (_) {}",
+    "try { fmt = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }); } catch (_) {}",
+  );
+  out = out.replace(
+    "        box.replaceChildren(h('div', 'w-title', prev, name, next,\n          h('span', 'w-sub', tp('Week ') + weekNumber(now, firstDay))), grid);",
+    "        const __calTitle = h('div', 'w-title', prev, name, next, h('span', 'w-sub', tp('Week ') + weekNumber(now, firstDay)));\n" +
+    "        if (window.__pbTintCard) window.__pbTintCard(box, __calTitle.querySelector('.cal-month'), '#2dd4bf');\n" +
+    "        box.replaceChildren(__calTitle, grid);",
+  );
+  out = out.replace(
+    "      box.classList.toggle('brk', kind !== 'focus');\n      box.classList.toggle('long', kind === 'long');\n      box.classList.toggle('run', !!st.endsAt);",
+    "      box.classList.toggle('brk', kind !== 'focus');\n      box.classList.toggle('long', kind === 'long');\n      box.classList.toggle('run', !!st.endsAt);\n      if (window.__pbTintCard) window.__pbTintCard(box, phase, kind === 'long' ? '#38bdf8' : kind === 'focus' ? '#ef4444' : '#22c55e');",
   );
   return out;
 }

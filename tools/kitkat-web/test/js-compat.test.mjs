@@ -41,6 +41,12 @@ export async function safeFetch(url, opts = {}) {
   try {
     const appOld = u ? (mine ? olderVersion(mine, u.latest) : !!u.app) : false;
     if (Math.abs(along(e) - scrubFrom.a) <= 10) return;
+    return \`hsl(\${x} 70% 65%)\`;
+  export const setAmbient = (rgb) => document.documentElement.style.setProperty('--ambient', (artTint && rgb) || DEFAULT_AMBIENT);
+  export function emo(e, cls = '') { const n = emojiIcon(e); return n ? icon(n, cls) : document.createTextNode(e == null ? '' : String(e)); }
+  export function keyButton(s, { cover = false, label = true } = {}) {
+    b.style.setProperty('--k', s.color || '#6b7280');
+    b.querySelector('.k-label').textContent = s.label;
   `;
   const patched = patchMainJsForKitkat(sample);
   assert.match(patched, /const dpr = 1;/);
@@ -53,6 +59,9 @@ export async function safeFetch(url, opts = {}) {
   assert.match(patched, /open-meteo.*http:\/\//s);
   assert.match(patched, /const appOld = false;/);
   assert.match(patched, /<= 24/);
+  assert.match(patched, /hsl\(\$\{x\}, 70%, 65%\)/);
+  assert.match(patched, /__pbApplyKeyColor/);
+  assert.match(patched, /__PB_EMO_COL/);
 });
 
 test('patchBasicJsForKitkat lays out shortcuts and processes uniform grids', () => {
@@ -72,6 +81,17 @@ test('patchBasicJsForKitkat lays out shortcuts and processes uniform grids', () 
   assert.match(patched, /__pbPlaceUniformGrid\(grid, cols, rows, 3\)/);
   assert.match(patched, /subBdi\.textContent !== nsub/);
   assert.ok(!patched.includes('sub.replaceChildren'));
+
+  const extra = patchBasicJsForKitkat(`
+    img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); setArtColor(averageColor(img)); });
+    try { fmt = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); } catch (_) {}
+      box.classList.toggle('brk', kind !== 'focus');
+      box.classList.toggle('long', kind === 'long');
+      box.classList.toggle('run', !!st.endsAt);
+  `);
+  assert.match(extra, /__pbFitMediaLayout/);
+  assert.match(extra, /hour12: false/);
+  assert.match(extra, /__pbTintCard\(box, phase,/);
 });
 
 test('transpileToChrome30 strips arrow functions, optional chaining, and const/let', () => {
