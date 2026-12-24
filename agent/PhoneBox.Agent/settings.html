@@ -209,6 +209,9 @@ input[type=search] { background: var(--panel-2); border: 1px solid var(--line); 
 .canvas .cell.drop-ok { background: color-mix(in srgb, var(--accent) 38%, transparent); }
 .canvas .cell.drop-no { background: color-mix(in srgb, var(--danger) 30%, transparent); }
 .opts { display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: center; }
+.opts > .quota-parent { flex-basis: 100%; margin-inline-end: 0; }
+.quota-limits { flex: 0 0 100%; display: grid; gap: 4px; padding-inline-start: 20px; min-width: 0; overflow-wrap: anywhere; }
+.quota-limits .check { white-space: normal; }
 .output-devices { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .output-device { display: flex; align-items: center; justify-content: space-between; }
 .output-device .check { min-width: 0; overflow-wrap: anywhere; }
@@ -2153,6 +2156,7 @@ codex</pre>
 <script src="../panel/locale-zz-games.js"></script>
 <script src="../panel/locale-zz-output-icons.js"></script>
 <script src="../panel/locale-zz-quota-accounts.js"></script>
+<script src="../panel/locale-zz-quota-limits.js"></script>
 <script src="../panel/locale-zz-more-accounts.js"></script>
 <script src="../panel/locale-zz-logitech.js"></script>
 <script src="../panel/locale-zz-claude-remote.js"></script>
@@ -4183,44 +4187,97 @@ function optionField(w, o, onValChange, stack) {
         w.options = rest;
         if (onValChange) onValChange('hiddenAccounts', undefined); else { changed(); renderCanvas(); }
       };
+      // Only the widget's display is filtered. The provider and account ticks still decide which cards are read.
+      const limitPicker = o.key === 'providers' && (w.type === 'quotas' || w.type === 'codexbar');
+      const limitsByCard = new Map();
+      const hiddenLimits = () => Object.fromEntries(Object.entries(w.options?.hiddenLimits || {})
+        .filter(([, names]) => Array.isArray(names))
+        .map(([id, names]) => [id, [...new Set(names.filter((s) => typeof s === 'string' && s))]])
+        .filter(([, names]) => names.length));
+      const toggleLimit = (id, name, checked) => {
+        const hidden = hiddenLimits();
+        const names = new Set(Array.isArray(hidden[id]) ? hidden[id] : []);
+        if (checked) names.delete(name); else names.add(name);
+        if (names.size) { set('hiddenLimits', { ...hidden, [id]: [...names] }); return; }
+        delete hidden[id];
+        if (Object.keys(hidden).length) { set('hiddenLimits', hidden); return; }
+        delete w.options.hiddenLimits;
+        if (onValChange) onValChange('hiddenLimits', undefined); else { changed(); renderCanvas(); }
+      };
+      let follow;
+      const limitRows = (id, title, parentTick) => {
+        const live = limitsByCard.get(id) || new Set();
+        const saved = hiddenLimits()[id];
+        const hidden = new Set(Array.isArray(saved) ? saved : []);
+        const group = h('div', { class: 'quota-limits', role: 'group', 'aria-label': title });
+        if (!live.size) group.append(h('span', { class: 'hint' }, t('s.quotas.awaitLimits')));
+        // Keep missing labels editable even when the last reading no longer contains them.
+        for (const name of new Set([...live, ...hidden])) {
+          const row = h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !hidden.has(name),
+            onchange: (e) => {
+              toggleLimit(id, name, e.target.checked);
+              if (live.has(name)) return;
+              // Restoring a missing label removes its row. Keep keyboard users in the same group.
+              if (e.target === document.activeElement) {
+                const next = row.nextElementSibling?.querySelector('input') || row.previousElementSibling?.querySelector('input');
+                const fallback = parentTick.disabled ? follow : parentTick;
+                (next || fallback).focus();
+              }
+              row.remove();
+            } }), name, live.has(name) ? null : h('span', { class: 'hint' }, t('s.quotas.missingLimit')));
+          group.append(row);
+        }
+        return group;
+      };
       const renderChoices = (choices) => {
         currentChoices = choices;
         const selected = cur();
-        optsBox.replaceChildren(...choices.map(([k, l]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k, checked: isAccount(k) ? accountShown(k, selected) : selected.includes(k), disabled: following(), onchange: (e) => {
-          if (isAccount(k) && cur().includes(providerOf(k))) {
-            // the provider is ticked: this account is shown or hidden, the list itself stays
-            const hidden = new Set(hiddenNow());
-            if (e.target.checked) hidden.delete(k); else hidden.add(k);
-            if (hidden.size > MAX_HIDDEN_ACCOUNTS) { e.target.checked = true; return; }
-            setHidden([...hidden]);
-            return;
-          }
-          const picked = new Set(cur());
-          if (e.target.checked) picked.add(k); else picked.delete(k);
-          const knownOrder = currentChoices.map((c) => c[0]).filter((x) => picked.has(x));
-          const preservedUnknown = [...picked].filter((x) => !knownOrder.includes(x));
-          const next = [...knownOrder, ...preservedUnknown];
-          if (!next.length) { e.target.checked = true; toast(t('s.js.keepOne'), true); return; }
-          const keepFocus = e.target === document.activeElement;
-          if (e.target.checked && isAccount(k) && hiddenNow().includes(k)) setHidden(hiddenNow().filter((x) => x !== k));
-          set(o.key, next);
-          if (!drives) {
-            // an account's box follows its provider's tick: draw the boxes again, hiddenAccounts as they are, and keep
-            // the focus on the box just used
-            // a box added only because its provider was ticked (an account set up in Settings that the agent doesn't
-            // list) goes with the provider; one the agent lists stays, so it can be picked alone as before
-            if (isAccount(k)) return;
+        optsBox.replaceChildren(...choices.flatMap(([k, l]) => {
+          const checked = isAccount(k) ? accountShown(k, selected) : selected.includes(k);
+          const tick = h('input', { type: 'checkbox', value: k, checked, disabled: following() });
+          tick.addEventListener('change', (e) => {
+            if (isAccount(k) && cur().includes(providerOf(k))) {
+              // the provider is ticked: this account is shown or hidden, the list itself stays
+              const hidden = new Set(hiddenNow());
+              if (e.target.checked) hidden.delete(k); else hidden.add(k);
+              if (hidden.size > MAX_HIDDEN_ACCOUNTS) { e.target.checked = true; return; }
+              setHidden([...hidden]);
+              if (limitPicker) redraw();
+              return;
+            }
+            const picked = new Set(cur());
+            if (e.target.checked) picked.add(k); else picked.delete(k);
+            const knownOrder = currentChoices.map((c) => c[0]).filter((x) => picked.has(x));
+            const preservedUnknown = [...picked].filter((x) => !knownOrder.includes(x));
+            const next = [...knownOrder, ...preservedUnknown];
+            if (!next.length) { e.target.checked = true; toast(t('s.js.keepOne'), true); return; }
+            const keepFocus = e.target === document.activeElement;
+            if (e.target.checked && isAccount(k) && hiddenNow().includes(k)) setHidden(hiddenNow().filter((x) => x !== k));
+            set(o.key, next);
+            if (!drives) {
+              // an account's box follows its provider's tick: draw the boxes again, hiddenAccounts as they are, and keep
+              // the focus on the box just used
+              // a box added only because its provider was ticked (an account set up in Settings that the agent doesn't
+              // list) goes with the provider; one the agent lists stays, so it can be picked alone as before
+              if (!isAccount(k) || limitPicker) redraw();
+              return;
+            }
+            renderInspector();
+            if (keepFocus) {
+              const group = `[data-multi-option="${CSS.escape(o.key)}"]`;
+              $('inspector').querySelector(`${group} input[value="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+            }
+          });
+          function redraw() {
+            const focused = tick === document.activeElement;
             renderChoices(withSaved(currentChoices.filter(([c]) => !isAccount(c) || listed.has(c) || hiddenNow().includes(c)
               || cur().includes(c) || cur().includes(providerOf(c)))));
-            if (keepFocus) optsBox.querySelector(`input[value="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
-            return;
+            if (focused) optsBox.querySelector(`input[value="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
           }
-          renderInspector();
-          if (keepFocus) {
-            const group = `[data-multi-option="${CSS.escape(o.key)}"]`;
-            $('inspector').querySelector(`${group} input[value="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
-          }
-        } }), l)));
+          const expanded = limitPicker && checked;
+          const label = h('label', { class: expanded ? 'check quota-parent' : 'check' }, tick, l);
+          return expanded ? [label, limitRows(k, l, tick)] : [label];
+        }));
       };
       // Accounts the agent may leave out of /api/quotas: one hidden in every widget is not read, so it isn't listed there,
       // and its box must stay to show it again. The saved hidden ids, and the accounts and Codex homes set up in Settings
@@ -4235,6 +4292,7 @@ function optionField(w, o, onValChange, stack) {
         const label = (x) => typeof x?.label === 'string' ? x.label.trim() : '';
         const ids = [
           ...hiddenNow(),
+          ...(limitPicker ? Object.keys(hiddenLimits()).filter(isAccount) : []),
           ...(Array.isArray(cfg.quotaAccounts) ? cfg.quotaAccounts : []).filter((a) => typeof a?.provider === 'string' && label(a)).map((a) => `${a.provider}@${label(a)}`),
           ...(Array.isArray(cfg.codexBar?.extraCodexHomes) ? cfg.codexBar.extraCodexHomes : []).filter(label).map((x) => `codex@${label(x)}`),
         ];
@@ -4255,6 +4313,9 @@ function optionField(w, o, onValChange, stack) {
           const merged = [...baseChoices];
           for (const p of (data?.providers || [])) {
             if (p?.id) listed.add(p.id);
+            if (limitPicker && p?.id && Array.isArray(p.limits)) {
+              limitsByCard.set(p.id, new Set(p.limits.map((limit) => limit?.label).filter((s) => typeof s === 'string' && s)));
+            }
             if (p?.id && !seen.has(p.id)) {
               seen.add(p.id);
               merged.push([p.id, p.name || p.id]);
@@ -4266,7 +4327,7 @@ function optionField(w, o, onValChange, stack) {
       if (canFollow) {
         // ticked: the widget has no list and shows what AI quotas › Tracked AI services lists; unticked: its own list,
         // starting from the shared one, which the boxes below then edit
-        const follow = h('input', { type: 'checkbox', checked: following(), onchange: (e) => {
+        follow = h('input', { type: 'checkbox', checked: following(), onchange: (e) => {
           if (e.target.checked) {
             const { providers: _, ...rest } = w.options || {};
             w.options = rest;

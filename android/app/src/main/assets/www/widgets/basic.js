@@ -1181,6 +1181,15 @@ const COPILOT_ERRORS = new Set([
   'Could not reach GitHub for Copilot quotas.',
 ]);
 
+// Filter only the card copy. Other widgets (including Quota ring) still see the full feed.
+function visibleQuotaLimits(p, hidden) {
+  const labels = hidden?.[p.id];
+  if (!Array.isArray(labels) || !labels.length || !Array.isArray(p.limits) || !p.limits.length) return p;
+  const omit = new Set(labels.filter((s) => typeof s === 'string' && s));
+  const limits = p.limits.filter((l) => !omit.has(l.label));
+  return { ...p, limits, allLimitsHidden: !limits.length };
+}
+
 // The card of one provider, shared by the quotas and CodexBar widgets in both layouts: the layout only changes how the
 // cards are placed, not what a card looks like.
 function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
@@ -1189,6 +1198,11 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
   const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : ''));
   card.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);
   if (flex) card.style.flex = flex;
+  if (p.allLimitsHidden) {
+    card.append(h('div', 'q-head', h('span', 'q-name', p.name)),
+      h('div', 'q-hidden-note', t('w.quotas.allHidden')));
+    return card;
+  }
   card.appendChild(h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),
     p.updatedAt ? h('span', 'q-upd', fmtDur(Date.now() - p.updatedAt) + ' ago') : null));
   const compact = limits.length >= 4;
@@ -1270,7 +1284,8 @@ W.quotas = {
     const getItems = () => {
       const want = getProviders();
       const hidden = hiddenAccountsFor(o);
-      const items = quotaProviders().filter((p) => quotaWanted(want, p.id, hidden));
+      const items = quotaProviders().filter((p) => quotaWanted(want, p.id, hidden))
+        .map((p) => visibleQuotaLimits(p, o.hiddenLimits));
       if (isOverviewEnabled() && D.quotas?.overview) {
         return [{ id: '__overview__', isOverview: true, overview: D.quotas.overview }, ...items];
       }
