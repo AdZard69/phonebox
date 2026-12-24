@@ -17073,7 +17073,7 @@
     vi: ['Tất cả', 'China Edition', 'Global Edition'],
     zh: ['全部', '中国版', '国际版'],
     ja: ['すべて', 'China Edition', 'Global Edition'],
-    ko: ['전체', 'China Edition', 'Global Edition'],
+    ko: ['전체', '중국판', '글로벌판'],
     id: ['Semua', 'China Edition', 'Global Edition'],
     th: ['ทั้งหมด', 'China Edition', 'Global Edition'],
     uk: ['Усі', 'China Edition', 'Global Edition'],
