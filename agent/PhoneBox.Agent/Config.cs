@@ -2406,6 +2406,23 @@ public sealed partial class ConfigStore(string path)
             Volatile.Write(ref _snapshot, new CacheSnapshot(_config, _seen.Ticks, _timeProvider.GetTimestamp()));
     }
 
+    /// <summary>
+    /// Under the lock, after <see cref="RefreshLocked"/>: the settings file is there but could not be read, for example a
+    /// hand edit with a value of the wrong type. The settings in memory are then older ones, or the defaults, and writing
+    /// them would lose everything in the file. A missing file has nothing to lose.
+    /// </summary>
+    private bool UnreadableLocked() => _stamp != _seen && File.Exists(path);
+
+    /// <summary>
+    /// Whether the settings file is there but could not be read. What the agent writes on its own then waits until it can be;
+    /// only a save of the whole settings page replaces it (see <see cref="UnreadableCopy"/>).
+    /// </summary>
+    internal bool Unreadable { get { lock (_lock) { RefreshLocked(); return UnreadableLocked(); } } }
+
+    /// <summary>Where a save puts a settings file it could not read before it writes a new one: config.json.bak is replaced by
+    /// the save after it, this copy only by the next unreadable file.</summary>
+    internal string UnreadableCopy => path + ".unreadable";
+
     /// <summary>Save refused: the file changed after the caller loaded it (<see cref="Save"/> with an expected version).</summary>
     public const string Conflict = "The settings were changed in another tab or window after this one loaded them. Reload the page to see them; the changes made here were not saved.";
 
@@ -2459,9 +2476,8 @@ public sealed partial class ConfigStore(string path)
         {
             RefreshLocked();
             var before = _seen.Ticks;
-            // a newer file that could not be read is never overwritten with the settings read before it: the user's
-            // hand edit would be lost (a missing file has nothing to lose)
-            if (_stamp != _seen && File.Exists(path)) { _pluginScope.Value?.Fail(); return "The settings file could not be read; the plugin change was not saved."; }
+            // a newer file that could not be read is never overwritten with the settings read before it
+            if (UnreadableLocked()) { _pluginScope.Value?.Fail(); return "The settings file could not be read; the plugin change was not saved."; }
             var copy = _config.Plugins.ToDictionary(x => x.Key, x => x.Value.Clone(), StringComparer.Ordinal);
             if (change(copy) is not { } next) { _pluginScope.Value?.Note(before, before); return null; }
             // only the approvals change: the rest is written back as it was read, without the settings page's checks,
@@ -2512,8 +2528,13 @@ public sealed partial class ConfigStore(string path)
         public void Dispose() { if (ReferenceEquals(owner._pluginScope.Value, this)) owner._pluginScope.Value = null; }
     }
 
-    /// <summary>Same as <see cref="Save(string, long?)"/>, and reports the version it wrote while it still holds the lock.</summary>
-    public string? Save(string json, long? expectedVersion, out long savedVersion)
+    /// <summary>
+    /// Same as <see cref="Save(string, long?)"/>, and reports the version it wrote while it still holds the lock. With
+    /// <paramref name="replaceUnreadable"/> (the settings page only) a file that could not be read is kept as
+    /// <see cref="UnreadableCopy"/> and replaced. Every other save, such as a note edited on a phone, is refused then: it
+    /// would turn the older settings or the defaults in memory into the saved ones.
+    /// </summary>
+    public string? Save(string json, long? expectedVersion, out long savedVersion, bool replaceUnreadable = false)
     {
         savedVersion = 0;
         AgentConfig cfg;
@@ -2558,6 +2579,21 @@ public sealed partial class ConfigStore(string path)
             // the plugin approvals come only from UpdatePlugins: any other save (the settings page, a script's PUT, a
             // phone-side edit) keeps the stored ones, whatever its body says
             RefreshLocked();
+            if (UnreadableLocked())
+            {
+                if (!replaceUnreadable) return "The settings file could not be read, so the change was not saved. Open the settings on the computer.";
+                // a file without this list counts as one from before it existed, and its known phones would be trusted at the next start
+                cfg.TrustedUsbSerials ??= [];
+                // the settings page must be able to save again after a hand edit broke the file, but not at the price of what is in it
+                var partial = UnreadableCopy + ".tmp"; // a copy that fails halfway must not cost an earlier one
+                try { AppPaths.CopyPrivate(path, partial); File.Move(partial, UnreadableCopy, overwrite: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    try { File.Delete(partial); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                    return "The settings file could not be read, and no copy of it could be made, so nothing was saved: " + ex.Message;
+                }
+                Console.Error.WriteLine($"config ({path}): could not be read, so it was kept as {UnreadableCopy} before saving");
+            }
             cfg.Plugins = _config.Plugins;
             savedVersion = WriteLocked(cfg);
         }
