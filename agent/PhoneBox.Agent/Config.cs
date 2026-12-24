@@ -11,6 +11,9 @@ public sealed class AgentConfig
     internal const int DefaultLibreHardwareMonitorPort = 8085;
 
     public CodexBarConfig CodexBar { get; set; } = new();
+    [JsonPropertyName("github")]
+    [JsonConverter(typeof(LenientSectionJsonConverter<GitHubConfig>))]
+    public GitHubConfig GitHub { get; set; } = new();
     public ControlDeckConfig Controls { get; set; } = new();
     public string? DeviceSerial { get; set; }
     public string[] IgnoredDeviceSerials { get; set; } = [];
@@ -585,6 +588,13 @@ public sealed class AgentConfig
             "quotaring" => ProviderMatches(w.Str("provider"), id),
             _ => false,
         });
+}
+
+public sealed class GitHubConfig
+{
+    /// <summary>Null uses the default host when discovered; an empty list selects no hosts.</summary>
+    [JsonConverter(typeof(LenientNullableStringListJsonConverter))]
+    public List<string>? Hosts { get; set; }
 }
 
 public sealed class WeatherConfig
@@ -2332,6 +2342,9 @@ public sealed partial class ConfigStore(string path)
     }
 
     private readonly Lock _lock = new();
+    // GitHub polling must check the selection and start or publish before a settings save can change it.
+    internal Lock GitHubSelectionLock => _lock;
+
     private readonly TimeSpan _statInterval;
     private readonly TimeProvider _timeProvider = TimeProvider.System;
     private AgentConfig _config = Normalize(new AgentConfig());
@@ -2857,6 +2870,15 @@ public sealed partial class ConfigStore(string path)
         if (c.Ping.Host.Length > 253 || c.Ping.Host.Any(ch => ch <= ' ' || ch > '~')) c.Ping.Host = PingMonitor.DefaultHost;
         c.Claude ??= new();
         c.Copilot ??= new();
+        c.GitHub ??= new();
+        if (c.GitHub.Hosts is { } hosts)
+        {
+            var normalized = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var raw in hosts)
+                if (GitHubHosts.TryNormalizeHost(raw, out var host) && seen.Add(host)) normalized.Add(host);
+            c.GitHub.Hosts = normalized;
+        }
         c.Claude.TimeoutSec = Math.Clamp(c.Claude.TimeoutSec, 10, 3600);
         // only absolute folders (or ~/…), each once however it is spelled, and never ~/.claude itself: it is read already
         var defaultClaude = ClaudeCredentialDir.KeyOf(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"));
@@ -3855,7 +3877,10 @@ internal sealed class LenientSectionJsonConverter<T> : JsonConverter<T> where T 
         if (reader.TokenType == JsonTokenType.StartObject)
             return JsonSerializer.Deserialize<T>(ref reader, options) ?? new();
         reader.Skip();
-        return new();
+        var fallback = new T();
+        // A malformed GitHub section must not enable the implicit default host.
+        if (fallback is GitHubConfig github) github.Hosts = [];
+        return fallback;
     }
 
     public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
@@ -3943,6 +3968,18 @@ internal sealed class FolderJsonConverter : JsonConverter<List<string>>
     }
 
     public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options) => Ids.Write(writer, value, options);
+}
+
+/// <summary>Reads loose string lists like <see cref="LenientStringListJsonConverter"/>, with null handled by the serializer.</summary>
+internal sealed class LenientNullableStringListJsonConverter : JsonConverter<List<string>?>
+{
+    private static readonly LenientStringListJsonConverter Lists = new();
+
+    public override List<string>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        Lists.Read(ref reader, typeToConvert, options);
+
+    public override void Write(Utf8JsonWriter writer, List<string>? value, JsonSerializerOptions options) =>
+        Lists.Write(writer, value!, options);
 }
 
 internal sealed class ApprovalTextSizeJsonConverter : JsonConverter<int>

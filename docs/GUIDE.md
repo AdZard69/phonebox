@@ -736,6 +736,18 @@ agent connects to a printer only while a widget shows it. The widget's **Camera*
 well (on the X1, H2, P2S and X2D series, with LAN Mode Liveview on the printer and ffmpeg on the computer, and on the A1
 and P1 series without either): a picture now and then, or live pictures. More in [BAMBU.md](BAMBU.md).
 
+### GitHub tasks
+
+The **GitHub** widget shows your pull requests, review requests and unread notifications. With `gh` 2.81.0 or later,
+PhoneBox discovers signed-in hosts with `gh auth status --json hosts --no-refresh`, retrying without `--no-refresh`
+if `gh` rejects the flag. During discovery, `gh` may check authentication against any host it knows, including
+unchecked hosts. In **Settings › General › GitHub**, tick the discovered hosts you want to read. Task requests use
+`gh api --hostname` and go only to those checked hosts. Only `github.com` is selected by default, and older versions
+of `gh` only support `github.com` for this widget. PhoneBox does not read, store or send GitHub tokens for this widget.
+The widget combines results and labels rows by host when more than one is selected. Pull request links open on their
+own host. When no enabled page widget or rule uses GitHub, **Settings › General › GitHub** shows **Find hosts** to
+discover or refresh hosts on demand.
+
 ### GitHub stars
 
 The **GitHub stars** widget shows the star counts of public GitHub repositories. List them in the widget's options, one
