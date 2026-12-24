@@ -62,7 +62,7 @@ class Tls12SocketFactoryTest {
 
         val created = wrapped.createSocket() as SSLSocket
         assertTrue("TLSv1.2" in created.enabledProtocols)
-        assertArrayEquals(arrayOf("TLSv1", "TLSv1.2"), created.enabledProtocols)
+        assertArrayEquals(arrayOf("TLSv1", "TLSv1.1", "TLSv1.2"), created.enabledProtocols)
     }
 
     @Test
@@ -81,15 +81,34 @@ class Tls12SocketFactoryTest {
     }
 
     @Test
+    fun preservesTls12EvenWhenCallerAttemptsDowngradeToSsl3OrTls1() {
+        val fake = FakeSSLSocket(
+            supported = arrayOf("SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2"),
+            enabled = arrayOf("SSLv3", "TLSv1"),
+        )
+        val created = factoryFor(fake).createSocket() as SSLSocket
+        assertArrayEquals(arrayOf("TLSv1", "TLSv1.1", "TLSv1.2"), created.enabledProtocols)
+        created.enabledProtocols = arrayOf("SSLv3", "TLSv1")
+        assertArrayEquals(arrayOf("TLSv1", "TLSv1.1", "TLSv1.2"), created.enabledProtocols)
+    }
+
+    @Test
     fun dropsSsl3AndEnablesSupportedEcdheCiphersWhenTls12Enabled() {
         val fake = FakeSSLSocket(
-            supported = arrayOf("SSLv3", "TLSv1", "TLSv1.2"),
+            supported = arrayOf("SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2"),
             enabled = arrayOf("SSLv3", "TLSv1"),
-            supportedCiphers = arrayOf("TLS_RSA_WITH_AES_128_CBC_SHA", "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA"),
+            supportedCiphers = arrayOf(
+                "TLS_RSA_WITH_AES_128_CBC_SHA",
+                "TLS_ECDHE_ECDSA_WITH_NULL_SHA",
+                "TLS_ECDHE_ECDSA_WITH_RC4_128_SHA",
+                "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+            ),
             enabledCiphers = arrayOf("TLS_RSA_WITH_AES_128_CBC_SHA"),
         )
         val created = factoryFor(fake).createSocket() as SSLSocket
-        assertArrayEquals(arrayOf("TLSv1", "TLSv1.2"), created.enabledProtocols)
+        assertArrayEquals(arrayOf("TLSv1", "TLSv1.1", "TLSv1.2"), created.enabledProtocols)
         assertTrue("TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA" in created.enabledCipherSuites)
+        assertTrue("TLS_ECDHE_ECDSA_WITH_NULL_SHA" !in created.enabledCipherSuites)
+        assertTrue("TLS_ECDHE_ECDSA_WITH_RC4_128_SHA" !in created.enabledCipherSuites)
     }
 }

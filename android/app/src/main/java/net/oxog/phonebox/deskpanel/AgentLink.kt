@@ -1072,7 +1072,13 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
             }
             override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
         }
-        val base = SSLContext.getInstance("TLS").apply { init(null, arrayOf(tm), SecureRandom()) }.socketFactory
+        val proto = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) "TLSv1.2" else "TLS"
+        val ctx = try {
+            SSLContext.getInstance(proto)
+        } catch (_: Exception) {
+            SSLContext.getInstance("TLS")
+        }
+        val base = ctx.apply { init(null, arrayOf(tm), SecureRandom()) }.socketFactory
         return if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) Tls12SocketFactory(base) else base
     }
 
