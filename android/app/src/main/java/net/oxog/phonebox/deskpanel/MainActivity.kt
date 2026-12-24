@@ -880,7 +880,10 @@ class MainActivity : Activity(), SensorEventListener {
         @Deprecated("Deprecated in Java")
         override fun shouldInterceptRequest(view: WebView, urlString: String): WebResourceResponse? {
             val url = Uri.parse(urlString)
-            if (url.host == ASSET_HOST && url.path?.startsWith("/agent/") == true) return forbiddenLegacy()
+            val path = url.path
+            if (url.host == ASSET_HOST && path?.startsWith("/agent/") == true) {
+                return if (path in READ_ONLY_IMAGES) proxyReadOnlyImageLegacy(url) else forbiddenLegacy()
+            }
             val r = assetLoader.shouldInterceptRequest(url)
             if (r != null) {
                 val p = url.path ?: ""
@@ -968,6 +971,31 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
+    private fun parseMimeCharset(contentType: String?): Pair<String, String?> {
+        val ct = contentType ?: "application/octet-stream"
+        val mime = ct.substringBefore(';').trim()
+        val charset = if (ct.contains("charset=")) ct.substringAfter("charset=").trim() else null
+        return mime to charset
+    }
+
+    private fun proxyReadOnlyImageLegacy(url: Uri): WebResourceResponse {
+        if (!::link.isInitialized) return forbiddenLegacy()
+        val path = url.encodedPath?.removePrefix("/agent") ?: return forbiddenLegacy()
+        val query = url.encodedQuery?.let { "?$it" } ?: ""
+        val r = try {
+            link.request("GET", path + query, AgentLink.panelReadTimeout(null, path + query))
+        } catch (_: Throwable) {
+            return forbiddenLegacy()
+        }
+        if (r.code < 400) markHostAnswer()
+        if (r.code !in 200..299) {
+            runCatching { r.body.close() }
+            return forbiddenLegacy()
+        }
+        val (mime, charset) = parseMimeCharset(r.contentType)
+        return WebResourceResponse(mime, charset, r.body)
+    }
+
     @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
     private fun fromPanel(req: WebResourceRequest): Boolean =
         req.requestHeaders.keys.any { it.equals(PANEL_HEADER, ignoreCase = true) } ||
@@ -980,9 +1008,7 @@ class MainActivity : Activity(), SensorEventListener {
         val wait = req.requestHeaders.entries.firstOrNull { it.key.equals(TIMEOUT_HEADER, ignoreCase = true) }?.value
         val r = link.request(req.method, path + query, AgentLink.panelReadTimeout(wait, path + query))
         if (r.code < 400) markHostAnswer()
-        val ct = r.contentType ?: "application/octet-stream"
-        val mime = ct.substringBefore(';').trim()
-        val charset = if (ct.contains("charset=")) ct.substringAfter("charset=").trim() else null
+        val (mime, charset) = parseMimeCharset(r.contentType)
         val status = if (r.code in 100..599 && r.code !in 300..399) r.code else 502
         // The agent's own protection headers go along: a frame can open an image route as a document, and an uploaded
         // SVG icon would then run its script in the panel's origin without the CSP sandbox. The image routes need no
