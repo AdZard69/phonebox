@@ -2593,7 +2593,8 @@ public sealed partial class ConfigStore(string path)
         // two rows whose labels differ only in case are the same account: Normalize would drop the later one and its key
         if (DuplicateQuotaLabel(cfg.QuotaAccounts) is { } duplicate)
             return $"The other accounts have two rows for {QuotaAccount.NameOf((duplicate.Provider ?? "").Trim())} labelled '{duplicate.Label}': give one of them another label";
-        var staleIds = Get(force: true).Shortcuts.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var onDisk = Get(force: true);
+        var staleIds = onDisk.Shortcuts.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         cfg = Normalize(cfg, staleIds);
         foreach (var s in cfg.Shortcuts)
         {
@@ -2602,6 +2603,22 @@ public sealed partial class ConfigStore(string path)
             // A toggle with separate off arguments can reuse its main command.
             var offCmd = s.OffCmd ?? (s.Toggle && s.OffArgs is not null ? s.Cmd : null);
             if (offCmd == "builtin:wake" && WakeOnLan.ParseArgs(s.OffArgs, out _, out _) is { } offWakeError) return $"Shortcut '{s.Label}' (off action): {offWakeError}";
+        }
+        // battery care switches the phone's charging: a key that acts on the computer (itself, or through a macro or a
+        // cycle) would act on it every time the guard switches, so a newly chosen one is refused here (#2289). A key
+        // already saved that way stays allowed: the guard refuses to run it, and refusing the save would block a note on
+        // the phone, a new key or an unrelated setting for that same user.
+        if (cfg.Charge.Enabled && cfg.Charge.Method == "shortcuts")
+        {
+            var savedShortcuts = onDisk.Charge.Enabled && onDisk.Charge.Method == "shortcuts";
+            foreach (var (id, action, savedId) in new[] { (cfg.Charge.OnShortcut, "power on", onDisk.Charge.OnShortcut), (cfg.Charge.OffShortcut, "power off", onDisk.Charge.OffShortcut) })
+                if (ChargeGuard.ActsOnComputer(cfg, id) is { } wrong && !(savedShortcuts && id == savedId && ChargeGuard.ActsOnComputer(onDisk, savedId) is not null))
+                {
+                    // a caller whose snapshot someone else replaced meanwhile (a repaired battery care, say) gets the
+                    // conflict, not a repair message for settings it never saw
+                    if (expectedVersion is { } expected && File.GetLastWriteTimeUtc(path).Ticks != expected) return Conflict;
+                    return $"Battery care's {action} shortcut '{wrong.Label}' acts on this computer and can't switch the phone's power; choose another shortcut";
+                }
         }
         if (cfg.Console.Profiles.Count > AppConsole.MaxProfiles) return $"The app console has more than {AppConsole.MaxProfiles} apps";
         foreach (var p in cfg.Console.Profiles)

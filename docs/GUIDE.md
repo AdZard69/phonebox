@@ -1903,7 +1903,7 @@ normal night schedule applies independently.
 **Battery care** (Settings › General) keeps the phone's battery between two levels, 50–80 % by default, so a panel
 that is always plugged in lasts longer. Phones cannot stop charging without root, so PhoneBox switches the power
 where it comes from: a smart plug in Home Assistant, or two shortcuts (for example `uhubctl` for a USB hub with
-switchable ports). The panel keeps running over Wi-Fi while the USB power is off.
+switchable ports). A shortcut that locks the computer or switches its screens or sound cannot be a power shortcut, nor one that reaches such a shortcut through a macro or a cycle: the pickers leave it out, the settings refuse to save it, and one already saved is refused instead of running. The panel keeps running over Wi-Fi while the USB power is off.
 
 If the phone limits charging itself (a Pixel's **Limit to 80%** in its battery settings), you don't need this: leave
 Battery care off. With the phone on adb, the settings menu then says **By Android** instead of Off.
