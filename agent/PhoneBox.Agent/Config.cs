@@ -139,7 +139,7 @@ public sealed class AgentConfig
     public List<PhoneConfig> Phones { get; set; } = [];
     internal const int MaxBlockedPhones = 50;
     /// <summary>Device ids (X-PhoneBox-Device) disconnected and blocked from connecting until re-allowed.</summary>
-    [JsonConverter(typeof(LenientStringListJsonConverter))]
+    [JsonConverter(typeof(BlockedPhoneIdsJsonConverter))]
     public List<string> BlockedPhoneIds { get; set; } = [];
 
     internal bool IsPhoneBlocked(string? deviceId) =>
@@ -2302,6 +2302,10 @@ public sealed partial class ConfigStore(string path)
     private AgentConfig _config = Normalize(new AgentConfig());
     private DateTime _stamp = DateTime.MinValue;
     private DateTime _seen = DateTime.MinValue; // write time of the file as last looked at, readable or not
+    // the values of the wrong type the last load left out (ConfigLoad), and whether a write has kept that file yet
+    private IReadOnlyList<IgnoredValue> _ignored = [];
+    private bool _ignoredKept;
+    private (string? Setting, int? Line) _unreadable; // why the file could not be read, the last time it could not
     private CacheSnapshot? _snapshot;
 
     private sealed record CacheSnapshot(AgentConfig Config, long Version, long CheckedAtTimestamp);
@@ -2391,8 +2395,15 @@ public sealed partial class ConfigStore(string path)
             _seen = stamp;
             if (stamp != _stamp)
             {
-                _config = Normalize(JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(path), ReadOpts) ?? new());
+                var (loaded, ignored) = ConfigLoad.Read(File.ReadAllText(path));
+                _config = Normalize(loaded);
                 _stamp = stamp;
+                _ignored = ignored;
+                _ignoredKept = false;
+                if (ignored.Count > 0)
+                    Console.Error.WriteLine($"config ({path}): {ignored.Count} value(s) of the wrong type left out, so their settings keep the default: "
+                        + string.Join(", ", ignored.Select(i => i.Path + (i.Line is { } line ? $" (line {line})" : "")))
+                        + $". The file as it is now is kept as {UnreadableCopy} before it is next saved.");
                 if (_config.TranslationsDropped > 0)
                     Console.Error.WriteLine($"config ({path}): {_config.TranslationsDropped} translation correction(s) left out: they break the rules of Settings › System › Translations");
                 Replaced?.Invoke(_config);
@@ -2402,6 +2413,7 @@ public sealed partial class ConfigStore(string path)
         catch (Exception ex)
         {
             Volatile.Write(ref _snapshot, null);
+            _unreadable = ex is ConfigUnreadableException u ? (u.Setting, u.Line) : (null, null);
             Console.Error.WriteLine($"could not read config ({path}): {ex.Message}");
         }
     }
@@ -2425,9 +2437,35 @@ public sealed partial class ConfigStore(string path)
     /// </summary>
     internal bool Unreadable { get { lock (_lock) { RefreshLocked(); return UnreadableLocked(); } } }
 
-    /// <summary>Where a save puts a settings file it could not read before it writes a new one: config.json.bak is replaced by
-    /// the save after it, this copy only by the next unreadable file.</summary>
+    /// <summary>Where a save puts a settings file it could not read, or could read only in part (values of the wrong type
+    /// left out, <see cref="ConfigLoad"/>), before it writes a new one: config.json.bak is replaced by the save after it,
+    /// this copy only by the next such file.</summary>
     internal string UnreadableCopy => path + ".unreadable";
+
+    /// <summary>The values of the wrong type the settings file has now, left out when it was read; empty for most files.</summary>
+    internal IReadOnlyList<IgnoredValue> Ignored { get { lock (_lock) { RefreshLocked(); return UnreadableLocked() ? [] : _ignored; } } }
+
+    /// <summary>Null when the settings file can be read; otherwise the setting that stopped it, if it was one, and its line.</summary>
+    internal (string? Setting, int? Line)? WhyUnreadable { get { lock (_lock) { RefreshLocked(); return UnreadableLocked() ? _unreadable : null; } } }
+
+    /// <summary>
+    /// Under the lock, before a write: a file that was read without some of its values is copied to
+    /// <see cref="UnreadableCopy"/> first, once, as the user left it. Null when the write may go on; otherwise why not.
+    /// </summary>
+    private string? KeepIgnoredLocked()
+    {
+        if (_ignored.Count == 0 || _ignoredKept || !File.Exists(path)) return null;
+        var partial = UnreadableCopy + ".tmp"; // a copy that fails halfway must not cost an earlier one
+        try { AppPaths.CopyPrivate(path, partial); File.Move(partial, UnreadableCopy, overwrite: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(partial); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return "Some values in the settings file have the wrong type, and no copy of the file could be made, so nothing was saved: " + ex.Message;
+        }
+        _ignoredKept = true;
+        Console.Error.WriteLine($"config ({path}): kept as {UnreadableCopy} before saving, with the {_ignored.Count} value(s) of the wrong type it has");
+        return null;
+    }
 
     /// <summary>Save refused: the file changed after the caller loaded it (<see cref="Save"/> with an expected version).</summary>
     public const string Conflict = "The settings were changed in another tab or window after this one loaded them. Reload the page to see them; the changes made here were not saved.";
@@ -2486,6 +2524,7 @@ public sealed partial class ConfigStore(string path)
             if (UnreadableLocked()) { _pluginScope.Value?.Fail(); return "The settings file could not be read; the plugin change was not saved."; }
             var copy = _config.Plugins.ToDictionary(x => x.Key, x => x.Value.Clone(), StringComparer.Ordinal);
             if (change(copy) is not { } next) { _pluginScope.Value?.Note(before, before); return null; }
+            if (KeepIgnoredLocked() is { } notKept) { _pluginScope.Value?.Fail(); return notKept; }
             // only the approvals change: the rest is written back as it was read, without the settings page's checks,
             // so a setting those checks would refuse (a hand-edited shortcut) cannot block switching a plugin off
             var cfg = JsonSerializer.Deserialize<AgentConfig>(JsonSerializer.Serialize(_config, WriteOpts), ReadOpts)!;
@@ -2600,6 +2639,7 @@ public sealed partial class ConfigStore(string path)
                 }
                 Console.Error.WriteLine($"config ({path}): could not be read, so it was kept as {UnreadableCopy} before saving");
             }
+            else if (KeepIgnoredLocked() is { } notKept) return notKept;
             cfg.Plugins = _config.Plugins;
             savedVersion = WriteLocked(cfg);
         }
@@ -2633,6 +2673,8 @@ public sealed partial class ConfigStore(string path)
         Advance(before);
         _config = cfg;
         _stamp = _seen = File.GetLastWriteTimeUtc(path);
+        _ignored = []; // what this write wrote is the whole of it
+        _ignoredKept = false;
         PublishSnapshotLocked();
         Replaced?.Invoke(cfg);
         return _seen.Ticks;
@@ -3462,7 +3504,7 @@ public sealed partial class ConfigStore(string path)
         }
         try
         {
-            var onDisk = JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(path), ReadOpts);
+            var onDisk = ConfigLoad.Read(File.ReadAllText(path)).Config;
             var damagedIcons = (onDisk?.Pages ?? []).Any(p => p is not null && IconText.Repair(p.Icon) != p.Icon)
                 || (onDisk?.Shortcuts ?? []).Any(s => s is not null && IconText.Repair(s.Icon) != s.Icon);
             // a remote machine's key or id made at load (a hand-edited file) is written too, or it would change at each start
@@ -3814,6 +3856,25 @@ internal sealed class LenientStringListJsonConverter : JsonConverter<List<string
         foreach (var s in value ?? []) writer.WriteStringValue(s);
         writer.WriteEndArray();
     }
+}
+
+/// <summary>
+/// <see cref="AgentConfig.BlockedPhoneIds"/>: an entry that is not text is left out, as it names no phone; a value that is
+/// not a list, null too, makes the settings unreadable (see <see cref="ConfigLoad"/>: settings that decide who may connect
+/// stay strict).
+/// </summary>
+internal sealed class BlockedPhoneIdsJsonConverter : JsonConverter<List<string>>
+{
+    private static readonly LenientStringListJsonConverter Entries = new();
+
+    public override bool HandleNull => true;
+
+    public override List<string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.StartArray
+            ? Entries.Read(ref reader, typeToConvert, options)
+            : throw new JsonException("blockedPhoneIds must be a list");
+
+    public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options) => Entries.Write(writer, value, options);
 }
 
 /// <summary><see cref="Shortcut.Folder"/>: a list as <see cref="LenientStringListJsonConverter"/> reads it; anything else is no folder
