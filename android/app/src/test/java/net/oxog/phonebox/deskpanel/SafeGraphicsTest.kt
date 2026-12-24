@@ -123,6 +123,10 @@ class SafeGraphicsTest {
         assertTrue(SafeGraphics.isSafe(State(Mode.AUTO, tripped = true)))
         assertFalse(SafeGraphics.isSafe(State(Mode.HARDWARE, tripped = true)))
         assertTrue(SafeGraphics.isSafe(State(Mode.SAFE)))
+        assertTrue(SafeGraphics.decide(State(), emptyList(), now, app, legacyDefaultSafe = true).safe)
+        assertTrue(SafeGraphics.isSafe(State(), legacyDefaultSafe = true))
+        assertFalse(SafeGraphics.decide(State(Mode.HARDWARE), emptyList(), now, app, legacyDefaultSafe = true).safe)
+        assertFalse(SafeGraphics.isSafe(State(Mode.HARDWARE), legacyDefaultSafe = true))
     }
 
     @Test

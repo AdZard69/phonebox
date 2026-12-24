@@ -64,11 +64,17 @@ object SafeGraphics {
     /** Whether [decide] reads the exit history at all, so the caller can skip the system call. */
     fun needsHistory(state: State): Boolean = state.mode == Mode.AUTO && !state.tripped
 
-    fun decide(state: State, exits: List<ExitRecord>, nowMs: Long, packageName: String): Decision = when (state.mode) {
+    fun decide(
+        state: State,
+        exits: List<ExitRecord>,
+        nowMs: Long,
+        packageName: String,
+        legacyDefaultSafe: Boolean = false,
+    ): Decision = when (state.mode) {
         Mode.SAFE -> Decision(true, state, false)
         Mode.HARDWARE -> Decision(false, state, false)
         Mode.AUTO -> when {
-            state.tripped -> Decision(true, state, false)
+            state.tripped || legacyDefaultSafe -> Decision(true, state, false)
             nativeCrashes(exits, nowMs, packageName, state.modeSetAtMs) >= CRASHES_TO_TRIP -> Decision(true, state.copy(tripped = true), true)
             else -> Decision(false, state, false)
         }
@@ -78,7 +84,8 @@ object SafeGraphics {
     fun choose(mode: Mode, nowMs: Long): State = State(mode, false, nowMs)
 
     /** Whether the current state draws safe graphics without looking at crashes (the state after [choose], or a kept one). */
-    fun isSafe(state: State): Boolean = state.mode == Mode.SAFE || (state.mode == Mode.AUTO && state.tripped)
+    fun isSafe(state: State, legacyDefaultSafe: Boolean = false): Boolean =
+        state.mode == Mode.SAFE || (state.mode == Mode.AUTO && (state.tripped || legacyDefaultSafe))
 
     /** What the panel's page reads (window.Android.graphics): the mode and whether safe graphics are on now. */
     fun json(state: State, safe: Boolean): String =

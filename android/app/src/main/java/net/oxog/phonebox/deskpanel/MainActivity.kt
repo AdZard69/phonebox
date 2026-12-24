@@ -640,8 +640,9 @@ class MainActivity : Activity(), SensorEventListener {
         try {
             val now = System.currentTimeMillis()
             val saved = SafeGraphics.load(panelPreferences)
-            val exits = if (SafeGraphics.needsHistory(saved)) recentExits() else emptyList()
-            val decision = SafeGraphics.decide(saved, exits, now, packageName)
+            val legacySafe = Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP
+            val exits = if (!legacySafe && SafeGraphics.needsHistory(saved)) recentExits() else emptyList()
+            val decision = SafeGraphics.decide(saved, exits, now, packageName, legacySafe)
             graphicsState = decision.state
             safeGraphics = decision.safe
             if (decision.state != saved) SafeGraphics.save(panelPreferences, decision.state)
@@ -676,7 +677,7 @@ class MainActivity : Activity(), SensorEventListener {
         val state = SafeGraphics.choose(mode, System.currentTimeMillis())
         SafeGraphics.save(panelPreferences, state)
         graphicsState = state
-        safeGraphics = SafeGraphics.isSafe(state)
+        safeGraphics = SafeGraphics.isSafe(state, Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP)
         runOnUiThread { if (!destroyed && hasWeb) applyGraphicsLayer(web) }
         return SafeGraphics.json(state, safeGraphics)
     }
