@@ -1705,12 +1705,13 @@
     if (path === '/api/lyrics') {
       // the asking widget's own lookup option, like the agent (PanelWidgets.Find): another widget's does not count
       const own = !!(await config()).lyrics?.folder; // the user's own .lrc files need no lookup (#669)
+      const source = own ? 'file' : (await config()).lyrics?.server ? 'server' : null;
       const asking = panelWidget(await config(), q.get('widget'), 'lyrics');
       if (!asking || (asking.options?.lookup !== true && !own)) return json({ status: 'off' });
       const [title, artist] = TRACKS[player.track];
       const stamp = (s) => `[${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}.00]`;
-      if (player.track === 0) return json({ status: 'ok', title, artist, synced: DEMO_LYRICS.map(([s, l]) => `${stamp(s)} ${l}`).join('\n'), plain: DEMO_LYRICS.map((x) => x[1]).join('\n'), instrumental: false, source: own ? 'file' : null });
-      if (player.track === 1) return json({ status: 'ok', title, artist, synced: null, plain: DEMO_LYRICS.slice(1, 7).map((x) => x[1]).join('\n'), instrumental: false });
+      if (player.track === 0) return json({ status: 'ok', title, artist, synced: DEMO_LYRICS.map(([s, l]) => `${stamp(s)} ${l}`).join('\n'), plain: DEMO_LYRICS.map((x) => x[1]).join('\n'), instrumental: false, source });
+      if (player.track === 1) return json({ status: 'ok', title, artist, synced: null, plain: DEMO_LYRICS.slice(1, 7).map((x) => x[1]).join('\n'), instrumental: false, source });
       return json({ status: 'notfound', title, artist });
     }
     if (path === '/api/steam/avatar') {
