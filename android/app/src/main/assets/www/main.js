@@ -806,9 +806,9 @@ function showNightClock(d) {
 }
 export const fmtHM = (d) => fmtClock(d.getHours(), d.getMinutes());
 export const fmtTime = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60); return (m >= 60 ? Math.floor(m / 60) + ':' + pad(m % 60) : m) + ':' + pad(s % 60); };
-export function fmtRate(bytesPerSecond) {
+// bits: as Settings › Network speed unit says by default; a disk's speed passes false, as it is always in bytes
+export function fmtRate(bytesPerSecond, bits = cfg.display?.networkSpeedUnit === 'bits') {
   if (bytesPerSecond == null) return ['—', ''];
-  const bits = cfg.display?.networkSpeedUnit === 'bits';
   const rate = bits ? bytesPerSecond * 8 : bytesPerSecond;
   if (rate >= 1e9) return [(rate / 1e9).toFixed(1), bits ? tp('Gbps') : tp('GB/s')];
   if (rate >= 1e6) return [(rate / 1e6).toFixed(rate >= 1e8 ? 0 : 1), bits ? tp('Mbps') : tp('MB/s')];
@@ -1197,6 +1197,23 @@ export function diskMetric(drive) {
       return k;
     } };
 }
+/** A drive's history of its read or write speed (#1630), kept per drive like its used space. */
+export const diskRateHistKey = (dir, disk) => 'disk' + dir + ':' + (typeof disk === 'string' ? disk : diskId(disk) || '');
+/** The disk read (dir 'read') or write ('write') speed of one drive, in bytes a second like the network's; the agent
+ * sends it only while a panel shows it, and not at all on macOS. */
+export function diskRateMetric(drive, dir) {
+  const pick = (s) => diskOf(s, drive);
+  const field = dir === 'read' ? 'readBps' : 'writeBps';
+  const name = dir === 'read' ? 'Disk read' : 'Disk write';
+  const key = () => { const k = diskRateHistKey(dir, pick(D.state)); if (!hist[k]) hist[k] = []; return k; };
+  // bytes: in bytes a second whatever the network's unit is
+  return { label: dir === 'read' ? 'DISK READ' : 'DISK WRITE', name, color: dir === 'read' ? '--disk' : '--up', rate: true, bytes: true,
+    val: (s) => { const v = pick(s)?.[field]; return Number.isFinite(v) ? v : null; },
+    max: () => Math.max(1, ...hist[key()]) * 1.15,
+    sub: (s) => { const d = pick(s); return !d ? tp('No disk data') : Number.isFinite(d[field]) ? '' : tp('No speed data'); },
+    title: (s) => { const d = pick(s); return d && d.name !== '/' ? d.name : ''; },
+    get hist() { return key(); } };
+}
 // Sensor numbers can be sparse. Keep each core's history independent of its position in a frame.
 function cpuClocks(pc) {
   const readings = new Map();
@@ -1226,6 +1243,7 @@ function coreClock(number) {
 
 export function metricOf(key, o) {
   if (key === 'disk') return diskMetric(o?.drive);
+  if (key === 'diskread' || key === 'diskwrite') return diskRateMetric(o?.drive, key.slice(4));
   if (key === 'cpuclockcore') {
     // an empty field or a value that is no core number is core 1 (not #0 or #NaN)
     const raw = o?.cpuCore, core = raw === '' || raw == null ? NaN : Number(raw);
@@ -1260,6 +1278,8 @@ export const METRICS = {
     pct: (s) => (s.pc?.swapTotalGb ? (s.pc.swapUsedGb / s.pc.swapTotalGb) * 100 : null),
     sub: (s) => (s.pc?.swapTotalGb ? `${swapGb(s.pc.swapUsedGb)} / ${swapGb(s.pc.swapTotalGb)} ${tp('GB')}` : tp('No swap')) },
   disk: diskMetric(''),
+  diskread: diskRateMetric('', 'read'),
+  diskwrite: diskRateMetric('', 'write'),
   vram: { label: 'VRAM', name: 'Video memory', color: '--gpu', unit: '%', max: () => 100,
     val: (s) => { const m = gpuMem(gpuOf(s)); return m ? (m.used / m.total) * 100 : null; },
     sub: (s) => { const m = gpuMem(gpuOf(s)); return m ? memText(m) : tp('No GPU data'); } },
@@ -1312,7 +1332,7 @@ export const METRICS = {
 
 export function metricText(m, s) {
   const v = m.val(s);
-  if (m.rate) return fmtRate(v);
+  if (m.rate) return m.bytes ? fmtRate(v, false) : fmtRate(v);
   const unit = tp((typeof m.unit === 'function' ? m.unit(s) : m.unit) || '');
   if (v == null) return ['—', unit];
   return [m.fmt ? m.fmt(v) : String(Math.round(v)), unit];
@@ -6439,9 +6459,18 @@ export function applyState(s, replayGen = null) {
         seenDisks.add(k);
         if (!hist[k]) hist[k] = [];
         pushHist(k, diskPct(dk));
+        // its read and write speed too, while the agent sends them (a panel shows them, not on macOS); a reading without
+        // one (the counters primed again, a counter reset) keeps the history: it goes only with the drive
+        for (const [dir, field] of [['read', 'readBps'], ['write', 'writeBps']]) {
+          const rk = diskRateHistKey(dir, dk);
+          seenDisks.add(rk);
+          if (!Number.isFinite(dk[field])) continue;
+          if (!hist[rk]) hist[rk] = [];
+          pushHist(rk, dk[field]);
+        }
       }
       for (const key of Object.keys(hist)) {
-        if (key.startsWith('disk:') && !seenDisks.has(key)) delete hist[key];
+        if (/^disk(read|write)?:/.test(key) && !seenDisks.has(key)) delete hist[key];
       }
     }
   }
