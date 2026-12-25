@@ -460,21 +460,31 @@ class MainActivity : Activity(), SensorEventListener {
      * the panel. Coming back online retakes the hold and wakes the panel by itself.
      */
     private fun standbyReconcile() {
-        val absent = (standbyHostLocked && standbyMode != StandbyPolicy.WIFI_DATA) || when (standbyMode) {
-            "power" -> !standbyPlugged
+        val presence = if (standbyHostLocked && standbyMode != StandbyPolicy.WIFI_DATA) StandbyPolicy.Presence.ABSENT
+        else when (standbyMode) {
+            "power" -> if (standbyPlugged) StandbyPolicy.Presence.PRESENT else StandbyPolicy.Presence.ABSENT
             // measured: some devices never roll USB_STATE/battery back after their hub port loses VBUS (3T on
             // Lineage 18.1 kept reporting connected=true, configured=true and USB powered=true for a full
             // minute), so the data criterion must not wait for the link to drop. The link only ever speeds the
             // wake up - the enumeration edge lights the panel in about a second instead of on the next poll.
-            "data", StandbyPolicy.WIFI_DATA -> SystemClock.elapsedRealtime() - standbyAgentDataAt >= standbySilenceMs
-            else -> false
+            // A paused panel asks the computer nothing, so its silence is not known to mean anything (StandbyPolicy).
+            "data", StandbyPolicy.WIFI_DATA ->
+                StandbyPolicy.dataPresence(resumed, SystemClock.elapsedRealtime(), standbyAgentDataAt, standbySilenceMs)
+            else -> StandbyPolicy.Presence.PRESENT
         }
-        if (!absent) {
+        if (presence == StandbyPolicy.Presence.UNKNOWN) {
+            // nothing changes on it; the grace starts over from the resume, when the silence counts again
+            standbyLostSince = 0L
+            return
+        }
+        if (presence == StandbyPolicy.Presence.PRESENT) {
             standbyLostSince = 0L
             if (!standbyHostAlive) {
                 standbyHostAlive = true
                 Log.i("PhoneBox", "power standby: the computer is back -> holding the screen")
                 standbyApplyKeepAwake()
+                // only a panel this standby released is woken: standbyHostAlive goes false nowhere else, and a
+                // pause never releases it (UNKNOWN above), so a panel the user left is not pulled back over their app
                 if (standbyMode != StandbyPolicy.WIFI_DATA) standbyWakePanel()
             }
             return
@@ -1289,6 +1299,8 @@ class MainActivity : Activity(), SensorEventListener {
         // The flash goes out with the pause, under the lock the bridge's setTorch checks `resumed` with, so a light
         // that raced the pause cannot outlast it; the panel's own off may not run once the WebView is paused.
         panelInFront = false
+        // a pause and resume between two standby ticks must start the grace over too (StandbyPolicy.dataPresence)
+        standbyLostSince = 0L
         synchronized(torch) {
             resumed = false
             torch.set(false)
