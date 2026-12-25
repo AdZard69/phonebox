@@ -69,9 +69,9 @@ public sealed class TrelloMonitor : BackgroundService
 
     internal static TrelloSnapshot Empty(string? error) => new(false, error, null, []);
 
-    /// <summary>A Task board whose source is Trello: every one but GitHub's, as the panel draws a source it doesn't know.</summary>
+    /// <summary>A Task board whose source is Trello: unknown sources use Trello, matching the panel.</summary>
     private static bool IsTrello(string type, JsonElement? source) =>
-        type == WidgetType && !(source is { ValueKind: JsonValueKind.String } s && s.GetString() == GitHubTaskLists.Source);
+        type == WidgetType && !(source is { ValueKind: JsonValueKind.String } s && s.GetString() is GitHubTaskLists.Source or "todo");
 
     private static bool IsTrello(WidgetConfig w) => IsTrello(w.Type, w.Opt("source"));
 
@@ -89,7 +89,6 @@ public sealed class TrelloMonitor : BackgroundService
     /// </summary>
     internal static bool OpenAllowed(AgentConfig c, string? pageId, string? widgetId)
     {
-        // a widget id is unique on its page only: the page that asks is named too
         if (string.IsNullOrEmpty(widgetId) || string.IsNullOrEmpty(pageId)) return false;
         foreach (var w in c.Pages.Where(p => p.Enabled && p.Id == pageId).SelectMany(p => p.Widgets ?? []))
         {

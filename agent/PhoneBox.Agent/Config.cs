@@ -3462,6 +3462,7 @@ public sealed partial class ConfigStore(string path)
             var reservedWidgets = ReserveLayoutIds(supportedWidgets, w => w.Id, w => w.Type, widgetIds);
             foreach (var w in supportedWidgets)
             {
+                MicrosoftTodo.RemoveTrelloOpen(w);
                 w.Appearance?.Normalize(widget: true);
                 if (w.LandscapeHidden != true) w.LandscapeHidden = null;
                 var (minW, minH) = Catalog.MinSize(w.Type);
