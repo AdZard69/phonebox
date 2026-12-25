@@ -28,7 +28,9 @@ public sealed record DiskInfo(string Name, double UsedGb, double TotalGb,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsSystem = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Id = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? ReadBps = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? WriteBps = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? WriteBps = null,
+    // °C, for the drives a disk temperature metric shows (#1630)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TempC = null);
 
 public sealed record CpuCoreReading(int Number, double? Temperature, double? ClockMhz, double? Load);
 
@@ -129,7 +131,7 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
             var (down, up) = net.Sample(Chosen(), Stopwatch.GetTimestamp());
 
             if (tick++ % 15 == 0) _disks = ReadDisks();
-            var disks = WithRates(_disks);
+            var disks = WithTemps(WithRates(_disks));
 
             var (memUsed, memTotal) = Memory();
             var (swapUsed, swapTotal) = Swap();
@@ -302,6 +304,41 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
     internal static IReadOnlyList<DiskInfo> Merge(IReadOnlyList<DiskInfo> disks, IReadOnlyDictionary<string, (double Read, double Write)>? rates) =>
         rates is null or { Count: 0 } ? disks
             : disks.Select(d => rates.TryGetValue(d.Id ?? DiskId(d.Name), out var r) ? d with { ReadBps = Math.Round(r.Read), WriteBps = Math.Round(r.Write) } : d).ToList();
+
+    // kept while the agent runs, so a sensor's deadline outlives a pause in the demand (a panel that comes back)
+    private DiskTempReader? _diskTemps;
+    private bool _diskTempsTried;
+    private Task? _diskTempsRead;
+    private volatile IReadOnlyDictionary<string, double>? _diskTempsNow;
+    // LibreHardwareMonitor's storage devices, parsed only while a disk temperature is shown (Windows)
+    private volatile IReadOnlyList<LhmDrive>? _lhmDrives;
+
+    /// <summary>
+    /// The volumes with their temperature, for the drives a disk temperature metric shows (<see cref="DiskTemps.Wanted"/>):
+    /// only those drives are read, and only while a panel reads the state. A drive can take a while to answer (drivetemp
+    /// asks the drive), so the reading runs beside this loop, one at a time, and the loop takes the last one it finished.
+    /// </summary>
+    private IReadOnlyList<DiskInfo> WithTemps(IReadOnlyList<DiskInfo> disks)
+    {
+        var drives = DiskTemps.Wanted(PanelReading, config?.Get());
+        if (drives.Count == 0)
+        {
+            _diskTempsNow = null;
+            return disks;
+        }
+        if (!_diskTempsTried) { _diskTempsTried = true; _diskTemps = DiskTemps.ForThisSystem(); }
+        if (_diskTemps is { } reader && _diskTempsRead is null or { IsCompleted: true })
+        {
+            var picked = DiskTemps.Picked(disks, drives);
+            var lhm = _lhmDrives;
+            _diskTempsRead = Task.Run(() =>
+            {
+                try { _diskTempsNow = reader.Read(picked, lhm); }
+                catch (Exception ex) { log.LogDebug("disk temps: {Msg}", ex.Message); }
+            });
+        }
+        return DiskTemps.Merge(disks, _diskTempsNow);
+    }
 
     /// <summary>
     /// Whether the GPU readings are wanted: a panel reads the state now and an enabled page shows GPU data
@@ -674,6 +711,8 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
                     _cpuCoreVoltage = details.CoreVoltage;
                     _cpuCoresPower = details.CoresPower;
                     _lhmSensors = config is not null && LhmSensors.Shown(config.Get()) is { Count: > 0 } shown ? LhmSensors.Read(doc.RootElement, shown) : null;
+                    try { _lhmDrives = DiskTemps.Wanted(PanelReading, config?.Get()).Count > 0 ? DiskTemps.ParseLhm(doc.RootElement) : null; }
+                    catch (Exception ex) { log.LogDebug("lhm drives: {Msg}", ex.Message); _lhmDrives = null; }
                     schedule.LhmAnswered();
                     _lhmStatus = "connected";
                     _sensorSource = "lhm";
@@ -735,6 +774,7 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
         _cpuCoreVoltage = null;
         _cpuCoresPower = null;
         _lhmSensors = null;
+        _lhmDrives = null;
         _lhmGpus = null;
         _lhmStatus = status;
     }
