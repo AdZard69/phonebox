@@ -325,6 +325,15 @@
     };
   }
 
+  // 12b. MutationObserver fallback (Chromium 26 unprefixed; WebKitMutationObserver on older WebViews)
+  if (typeof root.MutationObserver !== 'function') {
+    root.MutationObserver = root.WebKitMutationObserver || function () {
+      this.observe = function () {};
+      this.disconnect = function () {};
+      this.takeRecords = function () { return []; };
+    };
+  }
+
   // 13. API 19 loopback proxy URL rewriter for fetch() and <img src="/agent/...">
   root.__pbAgentUrl = function (url) {
     var s = String(url || '');

@@ -26,8 +26,24 @@ const MENTION_SUFFIX_ES5 = compileRegexPattern('/(?=$|[^\\p{L}\\p{N}_])/iu');
  */
 export function patchMainJsForKitkat(source) {
   let out = source.replace(
-    /box\.style\.gridArea\s*=\s*`\$\{at\.y \+ 1\} \/ \$\{at\.x \+ 1\} \/ span \$\{at\.h\} \/ span \$\{at\.w\}`;/,
-    "$&\n      if (window.__pbPlaceGridCell) window.__pbPlaceGridCell(box, at.x, at.y, at.w, at.h, layout.cols, layout.rows, 3);",
+    /document\.documentElement\.style\.setProperty\('--pb-rows', String\(designed\.rows\)\);/,
+    "$& window.__pbDesignRows = designed.rows;",
+  );
+  out = out.replace(
+    /const layout = pageLayout\(p, viewport, designed\);/,
+    "$& grid.__pbCols = layout.cols; grid.__pbRows = layout.rows;",
+  );
+  out = out.replace(
+    /const grid = grids\[pi\];/,
+    "$& grid.__pbCols = layout.cols; grid.__pbRows = layout.rows;",
+  );
+  out = out.replace(
+    /box\.style\.gridArea\s*=\s*`\$\{at\.y \+ 1\} \/ \$\{at\.x \+ 1\} \/ span \$\{at\.h\} \/ span \$\{at\.w\}`;\s*\n\s*box\.dataset\.wid = w\.id;[^\n]*\n\s*place\(box\);/,
+    "$&\n  if (window.__pbPlaceGridCell) {\n    const __pbGrid = box.parentNode || box.parentElement;\n    window.__pbPlaceGridCell(box, at.x, at.y, at.w, at.h, cols || (__pbGrid && __pbGrid.__pbCols) || 12, (__pbGrid && __pbGrid.__pbRows) || window.__pbDesignRows || 6, 3);\n  }",
+  );
+  out = out.replace(
+    /m\.ctx\.box\.style\.gridArea\s*=\s*`\$\{a\.y \+ 1\} \/ \$\{x \+ 1\} \/ span \$\{a\.h\} \/ span \$\{a\.w\}`;/,
+    "$&\n    if (window.__pbPlaceGridCell) {\n      const __pbGrid = m.ctx.box.parentNode || m.ctx.box.parentElement;\n      window.__pbPlaceGridCell(m.ctx.box, x, a.y, a.w, a.h, m.ctx.cols || (__pbGrid && __pbGrid.__pbCols) || 12, (__pbGrid && __pbGrid.__pbRows) || window.__pbDesignRows || 6, 3);\n    }",
   );
   out = out.replace(
     /b\.style\.gridArea\s*=\s*`\$\{at\.y \+ 1\} \/ \$\{at\.x \+ 1\} \/ span \$\{at\.h\} \/ span \$\{at\.w\}`;/,

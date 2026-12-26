@@ -10,14 +10,23 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const wwwSrc = path.resolve(__dirname, '../../../android/app/src/main/assets/www');
 const runtimeDir = path.resolve(__dirname, '../runtime');
 
-test('patchMainJsForKitkat injects grid cell fallback in layout and overview', () => {
+test('patchMainJsForKitkat injects grid cell fallback in layout, reflow, and overview', () => {
   const sample = `
     night: { enabled: true, start: '00:30' },
+    document.documentElement.style.setProperty('--pb-rows', String(designed.rows));
+    const layout = pageLayout(p, viewport, designed);
+    const grid = grids[pi];
     box.style.gridArea = \`\${at.y + 1} / \${at.x + 1} / span \${at.h} / span \${at.w}\`;
+    box.dataset.wid = w.id;
+    place(box);
+    m.ctx.box.style.gridArea = \`\${a.y + 1} / \${x + 1} / span \${a.h} / span \${a.w}\`;
     b.style.gridArea = \`\${at.y + 1} / \${at.x + 1} / span \${at.h} / span \${at.w}\`;
   `;
   const patched = patchMainJsForKitkat(sample);
-  assert.match(patched, /__pbPlaceGridCell\(box, at\.x, at\.y, at\.w, at\.h, layout\.cols, layout\.rows, 3\)/);
+  assert.match(patched, /window\.__pbDesignRows = designed\.rows;/);
+  assert.match(patched, /grid\.__pbCols = layout\.cols; grid\.__pbRows = layout\.rows;/);
+  assert.match(patched, /__pbPlaceGridCell\(box, at\.x, at\.y, at\.w, at\.h,/);
+  assert.match(patched, /__pbPlaceGridCell\(m\.ctx\.box, x, a\.y, a\.w, a\.h,/);
   assert.match(patched, /__pbPlaceGridCell\(b, at\.x, at\.y, at\.w, at\.h, g\.cols, g\.rows\)/);
   assert.match(patched, /night: \{ enabled: false,/);
 });

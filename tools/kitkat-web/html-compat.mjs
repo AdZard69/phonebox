@@ -45,9 +45,9 @@ export function transformIndexHtmlForKitkat(html) {
     '<script>window.__pbStage="shims";</script>\n<script src="kitkat-shims.js"></script>\n<script>window.__pbStage="polyfills";</script>\n<script src="polyfills-kitkat.js"></script>\n<script>window.__pbStage="locales";</script>\n<script src="compat.js"></script>\n<script src="locales.bundle.js"></script>',
   );
 
-  // Remove dynamic per-language PACKS loader scripts; kitkat-i18n loads locales/<code>.json synchronously
+  // Remove dynamic per-language TEXTS/PACKS loader scripts; kitkat-i18n loads locales/<code>.json synchronously
   out = out.replace(
-    /<script>\s*\/\/ Per-language packs:[\s\S]*?<\/script>\n?/,
+    /<script>\s*\/\/ (?:Per-language packs:|The panel's texts\.)[\s\S]*?<\/script>\n?/,
     '',
   );
 
