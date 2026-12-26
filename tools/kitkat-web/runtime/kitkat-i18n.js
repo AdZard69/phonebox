@@ -307,5 +307,6 @@
     overrideProblem: overrideProblem,
     englishOf: englishOf,
     deriveStrings: function () {},
+    keepActiveOnly: function () {},
   });
 })();
