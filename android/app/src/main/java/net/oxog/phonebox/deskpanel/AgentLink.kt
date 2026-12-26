@@ -819,11 +819,14 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
      */
     @Suppress("DEPRECATION") // allNetworks: still the only way to list every network on API 21-30
     private fun networkOwning(link: LanLink): android.net.Network? = try {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-        WakePacket.networkOwning(link, cm.allNetworks.map { n ->
-            val properties = cm.getLinkProperties(n)
-            NetCandidate(n, properties?.interfaceName, properties?.linkAddresses?.map { it.address } ?: emptyList())
-        })
+        if (Build.VERSION.SDK_INT < 21) null
+        else {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            WakePacket.networkOwning(link, cm.allNetworks.map { n ->
+                val properties = cm.getLinkProperties(n)
+                NetCandidate(n, properties?.interfaceName, properties?.linkAddresses?.map { it.address } ?: emptyList())
+            })
+        }
     } catch (_: Exception) { null }
 
     /**
@@ -963,13 +966,16 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
         data class BadAnswer(val pc: String, val code: Int) : PairFailure()
 
         /** The certificate is not the one in the QR code, so this is not the computer the user confirmed. */
-        data class WrongCertificate(val pc: String) : PairFailure()
+        data class WrongCertificate(val pc: String, val detail: String? = null) : PairFailure()
 
         fun message(context: Context): String = when (this) {
             is Unreachable -> context.getString(R.string.pair_failed_unreachable, pc, hosts.joinToString())
             is CodeRejected -> context.getString(R.string.pair_failed_code, pc)
             is BadAnswer -> context.getString(R.string.pair_failed_answer, pc, code)
-            is WrongCertificate -> context.getString(R.string.pair_failed_certificate)
+            is WrongCertificate -> {
+                val base = context.getString(R.string.pair_failed_certificate)
+                if (detail.isNullOrBlank()) base else "$base\n\n($detail)"
+            }
         }
     }
 
@@ -1078,7 +1084,7 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
                 }
                 return null
             } catch (e: javax.net.ssl.SSLException) {
-                problem = PairFailure.WrongCertificate(link.pc)
+                problem = PairFailure.WrongCertificate(link.pc, "${e.javaClass.simpleName}: ${e.message ?: "TLS failure"}")
             } catch (e: Exception) {
                 // try the next address
             } finally {
@@ -1097,7 +1103,14 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
             }
             override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
         }
-        return SSLContext.getInstance("TLS").apply { init(null, arrayOf(tm), SecureRandom()) }.socketFactory
+        val proto = if (Build.VERSION.SDK_INT < 21) "TLSv1.2" else "TLS"
+        val ctx = try {
+            SSLContext.getInstance(proto)
+        } catch (_: Exception) {
+            SSLContext.getInstance("TLS")
+        }
+        val base = ctx.apply { init(null, arrayOf(tm), SecureRandom()) }.socketFactory
+        return if (Build.VERSION.SDK_INT < 21) Tls12SocketFactory(base) else base
     }
 
     companion object {

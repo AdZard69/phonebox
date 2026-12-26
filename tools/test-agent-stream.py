@@ -487,7 +487,7 @@ def check_agent_link(compiler_cp: str, classpath: str, base_out: Path) -> None:
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
     deskpanel = ROOT / "android/app/src/main/java/net/oxog/phonebox/deskpanel"
     # Compile the production link and its dependencies that do not require Android.
-    src_files = [deskpanel / name for name in ("AgentLink.kt", "UsbProbe.kt", "WakePacket.kt", "BridgeClip.kt")]
+    src_files = [deskpanel / name for name in ("AgentLink.kt", "Tls12SocketFactory.kt", "UsbProbe.kt", "WakePacket.kt", "BridgeClip.kt")]
     for name, content in LINK_STUBS.items():
         path = src_dir / name
         path.write_text(content, encoding="utf-8")
