@@ -140,6 +140,7 @@ test('buildKitkatJs bundles real main.js and transpiles standalone scripts clean
     assert.ok(bundle.includes('__pbPlaceGridCell'));
     assert.match(bundle, /(var|function)\s+__pbApplyKeyColor\b/, 'main.bundle.js must define __pbApplyKeyColor before calling it');
     assert.match(bundle, /window\.__pbSinglePage\s*&&\s*mainCount\s*>\s*1/, 'main.bundle.js must inject Chrome 30 single-page swipe turn');
+    assert.match(bundle, /window\.__pbSinglePage\s*&&\s*Math\.abs\([^)]*swipeStartX\)\s*>\s*6/, 'main.bundle.js must prevent native Chromium 30 touchcancel on horizontal swipe');
     assert.ok(!/\bexport\s+/.test(bundle));
     assert.ok(!/new RegExp\([^;]*['"][guisvdy]*u[guisvdy]*['"]\)/.test(bundle), 'main.bundle.js must not construct RegExp with u flag');
     assert.match(bundle, /var\s+__qCol\b/, 'main.bundle.js must define __qCol when patching quotaCard');

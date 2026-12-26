@@ -128,6 +128,16 @@ export function patchMainJsForKitkat(source) {
     "    if (ta && ta !== 'auto' && ta !== 'manipulation' && !/pan-(x|left|right)/.test(ta)) return false;",
   );
   out = out.replace(
+    "pager.addEventListener('touchmove', (e) => {\n  if (!swipeTracking || e.touches.length !== 1) return;\n  if (heldDrag()) { swipeTracking = false; return; } // a scrub or a volume drag armed under this finger: no wrap\n  swipeLastX = e.touches[0].clientX; swipeLastY = e.touches[0].clientY;\n}, { passive: true });",
+    "pager.addEventListener('touchmove', (e) => {\n" +
+    "  if (!swipeTracking || e.touches.length !== 1) return;\n" +
+    "  if (heldDrag()) { swipeTracking = false; return; }\n" +
+    "  const __tx = e.touches[0].clientX, __ty = e.touches[0].clientY;\n" +
+    "  swipeLastX = __tx; swipeLastY = __ty;\n" +
+    "  if (window.__pbSinglePage && Math.abs(__tx - swipeStartX) > 6 && Math.abs(__tx - swipeStartX) > Math.abs(__ty - swipeStartY) && e.cancelable) e.preventDefault();\n" +
+    "}, window.__pbSinglePage ? { passive: false } : { passive: true });",
+  );
+  out = out.replace(
     /if \((?:swipeCanTurn\(\) && )?dt < 700 && Math\.abs\(dx\) >= (?:40|swipeMinPx\(\)) && Math\.abs\(dx\) > Math\.abs\(dy\) \* 1\.3\) \{/,
     'if (window.__pbSinglePage && mainCount > 1 && dt < 1200 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.25) {\n' +
     '    lastTouch = Date.now();\n' +
