@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.annotation.RequiresApi
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -68,6 +69,7 @@ class AppUpdate(context: Context, private val link: AgentLink) {
     }
 
     private fun run(attempt: Int): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return "failed"
         if (pinned()) return "pinned"
         // Android 8+: installing needs the user's per-app "Install unknown apps" switch. Opening it here (and not in the
         // middle of the install) lets the user come back to the panel and tap the update again.
@@ -105,6 +107,7 @@ class AppUpdate(context: Context, private val link: AgentLink) {
 
     /** Screen pinning (the panel's Pin option, startLockTask) is on. */
     private fun pinned(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return false
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
         else @Suppress("DEPRECATION") am.isInLockTaskMode
@@ -119,30 +122,38 @@ class AppUpdate(context: Context, private val link: AgentLink) {
         return archive.packageName == context.packageName && versionCode(archive) > versionCode(installed)
     }
 
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
     private fun install(file: File, attempt: Int) {
-        val installer = context.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-            .apply { setAppPackageName(context.packageName) }
-        val id = installer.createSession(params)
-        try {
-            installer.openSession(id).use { session ->
-                file.inputStream().use { input ->
-                    session.openWrite(APK_NAME, 0, file.length()).use { out ->
-                        input.copyTo(out)
-                        session.fsync(out)
+        Api21.install(context, file, attempt)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
+    private object Api21 {
+        fun install(context: Context, file: File, attempt: Int) {
+            val installer = context.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                .apply { setAppPackageName(context.packageName) }
+            val id = installer.createSession(params)
+            try {
+                installer.openSession(id).use { session ->
+                    file.inputStream().use { input ->
+                        session.openWrite(APK_NAME, 0, file.length()).use { out ->
+                            input.copyTo(out)
+                            session.fsync(out)
+                        }
                     }
+                    // mutable from Android 12: the installer adds its status and the confirmation intent to it
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+                    // tagged with this attempt, so a late answer for an earlier session never ends a newer attempt
+                    val intent = Intent(context, Receiver::class.java).setAction(ACTION_STATUS).putExtra(EXTRA_ATTEMPT, attempt)
+                    val status = PendingIntent.getBroadcast(context, id, intent, flags)
+                    session.commit(status.intentSender)
                 }
-                // mutable from Android 12: the installer adds its status and the confirmation intent to it
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
-                // tagged with this attempt, so a late answer for an earlier session never ends a newer attempt
-                val intent = Intent(context, Receiver::class.java).setAction(ACTION_STATUS).putExtra(EXTRA_ATTEMPT, attempt)
-                val status = PendingIntent.getBroadcast(context, id, intent, flags)
-                session.commit(status.intentSender)
+            } catch (e: Exception) {
+                // also when openSession itself fails: a session left open keeps its copy of the APK until Android drops it
+                runCatching { installer.abandonSession(id) }
+                throw e
             }
-        } catch (e: Exception) {
-            // also when openSession itself fails: a session left open keeps its copy of the APK until Android drops it
-            runCatching { installer.abandonSession(id) }
-            throw e
         }
     }
 

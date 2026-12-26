@@ -148,7 +148,7 @@ class ClipboardService : Service() {
 
     private fun goForeground() {
         val notification = notification()
-        if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        if (Build.VERSION.SDK_INT >= 34) Api34.startForeground(this, NOTIFICATION_ID, notification)
         else startForeground(NOTIFICATION_ID, notification)
     }
 
@@ -156,9 +156,7 @@ class ClipboardService : Service() {
         val immutable = if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
         val open = PendingIntent.getActivity(this, 0, Intent(this, BridgeActivity::class.java), immutable or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.bridge_notification_channel), NotificationManager.IMPORTANCE_LOW))
-            Notification.Builder(this, CHANNEL)
+            Api26.builder(this, CHANNEL, getString(R.string.bridge_notification_channel))
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this).setPriority(Notification.PRIORITY_MIN)
@@ -171,6 +169,22 @@ class ClipboardService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .build()
+    }
+
+    @androidx.annotation.RequiresApi(26)
+    private object Api26 {
+        fun builder(context: Context, channelId: String, channelName: String): Notification.Builder {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_LOW))
+            return Notification.Builder(context, channelId)
+        }
+    }
+
+    @androidx.annotation.RequiresApi(34)
+    private object Api34 {
+        fun startForeground(service: Service, id: Int, notification: Notification) {
+            service.startForeground(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        }
     }
 
     override fun onDestroy() {

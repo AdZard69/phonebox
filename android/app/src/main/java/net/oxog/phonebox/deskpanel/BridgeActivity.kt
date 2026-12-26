@@ -132,7 +132,7 @@ class BridgeActivity : Activity() {
         isAllCaps = false
         setTextColor(0xFFFFFFFF.toInt())
         background = theme.pressable(roundRect(accent, 12))
-        stateListAnimator = null
+        if (Build.VERSION.SDK_INT >= 21) stateListAnimator = null
         minimumHeight = dp(48)
         setOnClickListener { onClick() }
     }
@@ -142,7 +142,7 @@ class BridgeActivity : Activity() {
         isAllCaps = false
         setTextColor(theme.accentText)
         background = theme.pressable(roundRect(0x00000000, 12, theme.accentText))
-        stateListAnimator = null
+        if (Build.VERSION.SDK_INT >= 21) stateListAnimator = null
         minimumHeight = dp(48)
         setOnClickListener { onClick() }
     }
@@ -158,8 +158,10 @@ class BridgeActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // the manifest's theme is the dark Material one; in light mode its switches (a white track) all but vanish on the white cards
-        if (!theme.dark) setTheme(android.R.style.Theme_Material_Light_NoActionBar)
+        // the manifest's theme is dark; in light mode its switches (a white track) all but vanish on the white cards
+        if (!theme.dark) {
+            setTheme(if (Build.VERSION.SDK_INT >= 21) android.R.style.Theme_Material_Light_NoActionBar else android.R.style.Theme_Holo_Light_NoActionBar)
+        }
         super.onCreate(savedInstanceState)
         if (isOtherTilesLongPress(intent)) {
             // Android sends the long press on any of the app's tiles here once the filter exists: the PhoneBox tile's goes to

@@ -30,12 +30,9 @@ class BridgeTheme(context: Context) {
      */
     @Suppress("DEPRECATION")
     fun keepClearOfSystemBars(view: android.view.View) {
+        if (android.os.Build.VERSION.SDK_INT < 20) return
         val left = view.paddingLeft; val top = view.paddingTop; val right = view.paddingRight; val bottom = view.paddingBottom
-        view.setOnApplyWindowInsetsListener { v, insets ->
-            v.setPadding(left + insets.systemWindowInsetLeft, top + insets.systemWindowInsetTop, right + insets.systemWindowInsetRight, bottom + insets.systemWindowInsetBottom)
-            insets
-        }
-        view.requestApplyInsets()
+        Api20.applyInsets(view, left, top, right, bottom)
     }
 
     fun roundRect(color: Int, radiusDp: Int, strokeColor: Int? = null) = GradientDrawable().apply {
@@ -45,8 +42,33 @@ class BridgeTheme(context: Context) {
     }
 
     /** A button's shape with the platform's touch ripple on it: a plain shape as background gives no feedback when pressed or focused. */
-    fun pressable(shape: android.graphics.drawable.Drawable) =
-        android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(if (dark) 0x33FFFFFF else 0x22000000), shape, null)
+    fun pressable(shape: android.graphics.drawable.Drawable): android.graphics.drawable.Drawable =
+        if (android.os.Build.VERSION.SDK_INT >= 21) Api21.ripple(dark, shape)
+        else android.graphics.drawable.StateListDrawable().apply {
+            val pressed = shape.constantState?.newDrawable()?.mutate()?.apply {
+                setColorFilter(if (dark) 0x33FFFFFF else 0x22000000, android.graphics.PorterDuff.Mode.SRC_ATOP)
+            } ?: shape
+            addState(intArrayOf(android.R.attr.state_pressed), pressed)
+            addState(intArrayOf(), shape)
+        }
+
+    @androidx.annotation.RequiresApi(20)
+    private object Api20 {
+        @Suppress("DEPRECATION")
+        fun applyInsets(view: android.view.View, left: Int, top: Int, right: Int, bottom: Int) {
+            view.setOnApplyWindowInsetsListener { v, insets ->
+                v.setPadding(left + insets.systemWindowInsetLeft, top + insets.systemWindowInsetTop, right + insets.systemWindowInsetRight, bottom + insets.systemWindowInsetBottom)
+                insets
+            }
+            view.requestApplyInsets()
+        }
+    }
+
+    @androidx.annotation.RequiresApi(21)
+    private object Api21 {
+        fun ripple(dark: Boolean, shape: android.graphics.drawable.Drawable): android.graphics.drawable.Drawable =
+            android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(if (dark) 0x33FFFFFF else 0x22000000), shape, null)
+    }
 
     fun dot(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
 }

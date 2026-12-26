@@ -1,6 +1,7 @@
 package net.oxog.phonebox.deskpanel
 
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -81,7 +82,7 @@ class HaVoiceTts(private val context: Context, private val onSpeechChanged: (Boo
         val lang = pendingLang?.trim().orEmpty()
         pendingText = null
         pendingLang = null
-        val requested = if (lang.isNotEmpty()) Locale.forLanguageTag(lang) else null
+        val requested = if (lang.isNotEmpty()) parseLocale(lang) else null
         val fallback = Locale.getDefault()
         val selected = if (requested != null && engine.isLanguageAvailable(requested) >= 0) requested else fallback
         var languageResult = engine.setLanguage(selected)
@@ -108,9 +109,24 @@ class HaVoiceTts(private val context: Context, private val onSpeechChanged: (Boo
         })
         if (utteranceGeneration == generation) {
             speechChanged(true)
-            if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) != TextToSpeech.SUCCESS) {
+            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            } else {
+                @Suppress("DEPRECATION")
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, hashMapOf(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID to utteranceId))
+            }
+            if (result != TextToSpeech.SUCCESS) {
                 speechChanged(false)
             }
+        }
+    }
+
+    private fun parseLocale(tag: String): Locale {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) return Locale.forLanguageTag(tag)
+        val parts = tag.replace('_', '-').split('-')
+        return when {
+            parts.size >= 2 && parts[1].length == 2 -> Locale(parts[0], parts[1])
+            else -> Locale(parts[0])
         }
     }
 
