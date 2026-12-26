@@ -10,6 +10,8 @@ import android.content.BroadcastReceiver
 import android.app.KeyguardManager
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
+import androidx.annotation.RequiresApi
 import android.content.res.Configuration
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -94,16 +96,26 @@ class MainActivity : Activity(), SensorEventListener {
     private val localWeather by lazy {
         WeatherLocation(this, { pairingContext().getString(R.string.weather_here) }) {
             if (resumed && hasWeb && !destroyed)
-                web.evaluateJavascript("window.onWeatherLocation?.()", null)
+                web.evaluateJavascript("window.onWeatherLocation && window.onWeatherLocation()", null)
         }
     }
 
     private fun pairingContext(): Context {
         val tag = panelPreferences.getString("language", null) ?: return this
         return createConfigurationContext(Configuration(resources.configuration).apply {
-            setLocale(Locale.forLanguageTag(tag))
+            setLocale(parseLanguageTag(tag))
         })
     }
+
+    private fun parseLanguageTag(tag: String): Locale {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) return Locale.forLanguageTag(tag)
+        val parts = tag.replace('_', '-').split('-')
+        return if (parts.size >= 2 && parts[1].length == 2) Locale(parts[0], parts[1]) else Locale(parts[0])
+    }
+
+    private fun formatLanguageTag(locale: Locale): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) locale.toLanguageTag()
+        else listOfNotNull(locale.language.takeIf { it.isNotEmpty() }, locale.country.takeIf { it.isNotEmpty() }).joinToString("-")
     // Set first in onDestroy: dictation and stream callbacks already queued on the UI thread then skip the destroyed WebView.
     @Volatile private var destroyed = false
     private val dictation by lazy {
@@ -179,6 +191,7 @@ class MainActivity : Activity(), SensorEventListener {
     }
     private val haVoiceTts by haVoiceTtsLazy
     private lateinit var link: AgentLink
+    private var kitkatProxy: KitkatAgentProxy? = null
     // The other paired computers' waiting cards, for the panel's banner (#2169): asked only while the panel is on screen
     // and not released by standby, and only while the panel wants them (its Display switch, not the night screen)
     private val otherPcsWatchLazy = lazy {
@@ -681,6 +694,15 @@ class MainActivity : Activity(), SensorEventListener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         decideGraphics() // before the WebView is made: it is drawn in software from its first frame
         link = AgentLink(this) { standbyHandler.post { updateStandbyMode() } }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            kitkatProxy = KitkatAgentProxy(PANEL_ORIGIN, READ_ONLY_IMAGES, PASSED_HEADERS) { method, pathAndQuery, timeoutMs, body, contentType ->
+                val r = if (body != null) link.request(method, pathAndQuery, body, contentType, timeoutMs)
+                else link.request(method, pathAndQuery, timeoutMs)
+                if (r.code < 400) markHostAnswer()
+                val trackedBody = if (pathAndQuery.substringBefore('?') == "/api/controls/listen" && r.code == 200) trackListenStream(r.body) else r.body
+                AgentLink.Reply(r.code, trackedBody, r.contentType, r.headers)
+            }
+        }
         // once per process, not per activity, on a thread of its own: this activity's executor may be shut down before it runs
         if (lastRunLogged.compareAndSet(false, true)) Thread({ logLastRun() }, "fd-last-run").apply { isDaemon = true }.start()
         // #1291: a main thread that stops answering puts where it (and the page's JavaBridge thread) is stuck in the log.
@@ -700,7 +722,7 @@ class MainActivity : Activity(), SensorEventListener {
         updateStandbyMode()
 
         clearStalePanelCache()
-        if (panelPreferences.getBoolean(STORAGE_MOVED, false)) loadPanel() else moveStorage()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP || panelPreferences.getBoolean(STORAGE_MOVED, false)) loadPanel() else moveStorage()
         hideSystemUi()
         if (savedInstanceState == null) standbyNoteAgentWake(intent)   // not again after a configuration change
         handlePairingLink(intent)
@@ -728,15 +750,23 @@ class MainActivity : Activity(), SensorEventListener {
             textZoom = 100
             // the panel is http, so a plain http page in a frame is not mixed content; this only matters for an
             // https page that loads http parts
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            }
         }
         panel.isVerticalScrollBarEnabled = false
         panel.isHorizontalScrollBarEnabled = false
         panel.isHapticFeedbackEnabled = false
         panel.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
-                    Log.e("PhoneBoxWeb", "${message.sourceId()}:${message.lineNumber()} ${message.message()}")
+                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    val text = "${message.sourceId()}:${message.lineNumber()} ${message.message()}"
+                    Log.e("PhoneBoxWeb", text)
+                    if (BuildConfig.DEBUG && Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+                        val js = "window.__pbFail && window.__pbFail(${JSONObject.quote("CONSOLE " + text)})"
+                        runOnUiThread { if (!destroyed) panel.evaluateJavascript(js, null) }
+                    }
+                }
                 return true
             }
 
@@ -748,50 +778,10 @@ class MainActivity : Activity(), SensorEventListener {
                 if (hasWeb && panel === web) dismissFullscreenView(requestExit = false)
             }
         }
-        panel.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                val url = request.url
-                if (url.host == ASSET_HOST && url.path?.startsWith("/agent/") == true)
-                    return if (fromPanel(request)) proxy(request) else FORBIDDEN()
-                // Require the panel header so sandboxed frames cannot probe installed apps through image loads.
-                if (url.host == ASSET_HOST && url.path?.startsWith("/phoneicons/") == true &&
-                    (request.method != "GET" || !fromPanel(request))) return FORBIDDEN()
-                val r = assetLoader.shouldInterceptRequest(url)
-                // the panel is made of ES modules, which need a JavaScript MIME type
-                if (r != null && url.path?.endsWith(".js") == true) r.mimeType = "text/javascript"
-                // A panel page only as the app's own page, never inside a frame: a widget's page (allow-same-origin)
-                // could otherwise open a copy of the panel in a frame of its own, which the asset loader answers
-                // without the network, and that copy would run in the panel's origin.
-                if (r != null && !request.isForMainFrame && r.mimeType in DOCUMENT_TYPES) return FORBIDDEN()
-                // The panel's own host never goes to the network: over plain http someone on the network could answer
-                // it, and such a page would run in the panel's origin (with the bridge key).
-                if (r == null && url.host == ASSET_HOST) return FORBIDDEN()
-                return r
-            }
-
-            // Old WebView without document-start scripts: hand the bridge key to the main frame only (evaluateJavascript
-            // never runs in iframes), and only when it shows the panel. Bridge calls before it arrives get nothing.
-            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                if (view === web) {
-                    dismissFullscreenView()
-                    if (screenPath != null) stopScreenVideo() // a reloaded panel no longer shows that picture
-                }
-                giveKey(view, url)
-            }
-            override fun onPageFinished(view: WebView, url: String?) {
-                if (storageMove != 0) moveStorageStep(view, url) else {
-                    giveKey(view, url)
-                    notifySystemTheme(view) // without document-start scripts the first question came before the key
-                }
-            }
-
-            // The renderer process is gone (crashed or killed for memory): this WebView cannot be used again, and
-            // returning false would let Android kill the app with it. Replace the view and load the panel again.
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                Log.w("PhoneBox", "panel renderer gone: rebuilding the WebView")
-                recoverPanelWebView(view)
-                return true
-            }
+        panel.webViewClient = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> Api26WebViewClient()
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP -> Api21WebViewClient()
+            else -> Api19WebViewClient()
         }
         if (documentStartKey)
             WebViewCompat.addDocumentStartJavaScript(panel, panelBootstrap(), setOf(PANEL_ORIGIN))
@@ -807,14 +797,7 @@ class MainActivity : Activity(), SensorEventListener {
         // page load), so a frozen panel that nobody touches stays frozen until someone does. Older Android has no such callback:
         // the panel then runs no plugin (Bridge.pluginRecovery).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            panel.setWebViewRenderProcessClient(object : android.webkit.WebViewRenderProcessClient() {
-                override fun onRenderProcessUnresponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {
-                    Log.w("PhoneBox", "panel renderer unresponsive: ending it")
-                    renderer?.terminate()
-                }
-
-                override fun onRenderProcessResponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {}
-            })
+            Api29.attachRenderProcessClient(panel)
         }
         panel.addJavascriptInterface(Bridge(), "Android")
         // Lets you debug the panel from the computer via chrome://inspect.
@@ -830,8 +813,9 @@ class MainActivity : Activity(), SensorEventListener {
         try {
             val now = System.currentTimeMillis()
             val saved = SafeGraphics.load(panelPreferences)
-            val exits = if (SafeGraphics.needsHistory(saved)) recentExits() else emptyList()
-            val decision = SafeGraphics.decide(saved, exits, now, packageName)
+            val legacySafe = Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP
+            val exits = if (!legacySafe && SafeGraphics.needsHistory(saved)) recentExits() else emptyList()
+            val decision = SafeGraphics.decide(saved, exits, now, packageName, legacySafe)
             graphicsState = decision.state
             safeGraphics = decision.safe
             softwareGraphics = decision.software
@@ -851,10 +835,7 @@ class MainActivity : Activity(), SensorEventListener {
     private fun recentExits(): List<SafeGraphics.ExitRecord> {
         try {
             if (Build.VERSION.SDK_INT >= 30) {
-                val am = getSystemService(ActivityManager::class.java)
-                return am?.getHistoricalProcessExitReasons(packageName, 0, 0).orEmpty().map {
-                    SafeGraphics.ExitRecord(it.timestamp, it.reason, it.processName, it.description)
-                }
+                return Api30.recentExits(this, packageName)
             }
         } catch (_: Throwable) {}
         return emptyList()
@@ -869,9 +850,10 @@ class MainActivity : Activity(), SensorEventListener {
     private fun chooseGraphics(mode: SafeGraphics.Mode): String {
         val state = SafeGraphics.choose(mode, System.currentTimeMillis())
         SafeGraphics.save(panelPreferences, state)
+        val legacySafe = Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP
         graphicsState = state
-        safeGraphics = SafeGraphics.isSafe(state)
-        softwareGraphics = SafeGraphics.isSoftware(state)
+        safeGraphics = SafeGraphics.isSafe(state, legacySafe)
+        softwareGraphics = SafeGraphics.isSoftware(state, legacySafe)
         runOnUiThread { if (!destroyed && hasWeb) applyGraphicsLayer(web) }
         return SafeGraphics.json(state, safeGraphics, softwareGraphics)
     }
@@ -1082,19 +1064,213 @@ class MainActivity : Activity(), SensorEventListener {
      * Images (album art, shortcut icons) cannot carry headers, but they are read-only GETs. Process icons are fetched
      * with the header, since whether one loads tells which programs run on the computer.
      */
+    private open inner class Api19WebViewClient : WebViewClient() {
+        @Deprecated("Deprecated in Java")
+        override fun shouldInterceptRequest(view: WebView, urlString: String): WebResourceResponse? {
+            val url = Uri.parse(urlString)
+            val path = url.path
+            if (url.host == ASSET_HOST && path?.startsWith("/agent/") == true) {
+                return if (path in READ_ONLY_IMAGES) proxyReadOnlyImageLegacy(url) else forbiddenLegacy()
+            }
+            val r = assetLoader.shouldInterceptRequest(url)
+            if (r != null) {
+                val p = url.path ?: ""
+                if (p.endsWith(".js")) r.mimeType = "text/javascript"
+                if (r.encoding == null && (p.endsWith(".js") || p.endsWith(".css") || p.endsWith(".html"))) {
+                    r.encoding = "utf-8"
+                }
+            }
+            if ((r == null || r.data == null) && url.host == ASSET_HOST) return forbiddenLegacy()
+            return r
+        }
+
+        // Old WebView without document-start scripts: hand the bridge key to the main frame only (evaluateJavascript
+        // never runs in iframes), and only when it shows the panel. Bridge calls before it arrives get nothing.
+        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            if (view === web) {
+                dismissFullscreenView()
+                if (screenPath != null) stopScreenVideo() // a reloaded panel no longer shows that picture
+            }
+            giveKey(view, url)
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            if (storageMove != 0) moveStorageStep(view, url) else {
+                giveKey(view, url)
+                notifySystemTheme(view) // without document-start scripts the first question came before the key
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
+    private open inner class Api21WebViewClient : Api19WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            val url = request.url
+            if (url.host == ASSET_HOST && url.path?.startsWith("/agent/") == true)
+                return if (fromPanel(request)) proxy(request) else FORBIDDEN()
+            // Require the panel header so sandboxed frames cannot probe installed apps through image loads.
+            if (url.host == ASSET_HOST && url.path?.startsWith("/phoneicons/") == true &&
+                (request.method != "GET" || !fromPanel(request))) return FORBIDDEN()
+            val r = assetLoader.shouldInterceptRequest(url)
+            // the panel is made of ES modules, which need a JavaScript MIME type
+            if (r != null && url.path?.endsWith(".js") == true) r.mimeType = "text/javascript"
+            // A panel page only as the app's own page, never inside a frame: a widget's page (allow-same-origin)
+            // could otherwise open a copy of the panel in a frame of its own, which the asset loader answers
+            // without the network, and that copy would run in the panel's origin.
+            if (r != null && !request.isForMainFrame && r.mimeType in DOCUMENT_TYPES) return FORBIDDEN()
+            // The panel's own host never goes to the network: over plain http someone on the network could answer
+            // it, and such a page would run in the panel's origin (with the bridge key).
+            if (r == null && url.host == ASSET_HOST) return FORBIDDEN()
+            return r
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private inner class Api26WebViewClient : Api21WebViewClient() {
+        // The renderer process is gone (crashed or killed for memory): this WebView cannot be used again, and
+        // returning false would let Android kill the app with it. Replace the view and load the panel again.
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            Log.w("PhoneBox", "panel renderer gone: rebuilding the WebView")
+            recoverPanelWebView(view)
+            return true
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
+    private object Api21 {
+        fun nextAlarmTriggerTime(am: AlarmManager): Long? = am.nextAlarmClock?.triggerTime
+        fun nextAlarmShowIntent(am: AlarmManager): android.app.PendingIntent? = am.nextAlarmClock?.showIntent
+
+        fun isPinned(am: ActivityManager): Boolean =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+            else @Suppress("DEPRECATION") am.isInLockTaskMode
+
+        fun setPinned(activity: Activity, on: Boolean) {
+            val am = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val pinned = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val mode = am.lockTaskModeState
+                if (mode == ActivityManager.LOCK_TASK_MODE_LOCKED) return
+                mode == ActivityManager.LOCK_TASK_MODE_PINNED
+            } else {
+                @Suppress("DEPRECATION") am.isInLockTaskMode
+            }
+            try { if (on && !pinned) activity.startLockTask() else if (!on && pinned) activity.stopLockTask() } catch (_: Exception) {}
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private object Api26 {
+        fun vibrateOneShot(v: Vibrator, ms: Long) {
+            v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+
+        fun vibrateWaveform(v: Vibrator, timings: LongArray, percent: Int) {
+            val effect = if (percent > 0 && v.hasAmplitudeControl()) {
+                val amplitude = (percent * 255 + 50) / 100
+                val levels = IntArray(timings.size) { i -> if (i % 2 == 0) 0 else amplitude }
+                VibrationEffect.createWaveform(timings, levels, -1)
+            } else VibrationEffect.createWaveform(timings, -1)
+            v.vibrate(effect)
+        }
+
+        fun windowIsFlat(window: android.view.Window, handler: Handler): Boolean {
+            if (!panelInFront) return false
+            val copy = android.graphics.Bitmap.createBitmap(160, 90, android.graphics.Bitmap.Config.ARGB_8888)
+            val answered = java.util.concurrent.CountDownLatch(1)
+            var result = android.view.PixelCopy.ERROR_UNKNOWN
+            try {
+                android.view.PixelCopy.request(window, copy, { result = it; answered.countDown() }, handler)
+            } catch (_: IllegalArgumentException) {
+                return false // the window has no surface yet: nothing is shown
+            }
+            if (!answered.await(3, TimeUnit.SECONDS) || result != android.view.PixelCopy.SUCCESS) return true
+            val pixels = IntArray(copy.width * copy.height)
+            copy.getPixels(pixels, 0, copy.width, 0, 0, copy.width, copy.height)
+            return GraphicsLoss.oneColour(pixels)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private object Api29 {
+        fun attachRenderProcessClient(panel: WebView) {
+            panel.setWebViewRenderProcessClient(object : android.webkit.WebViewRenderProcessClient() {
+                override fun onRenderProcessUnresponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {
+                    Log.w("PhoneBox", "panel renderer unresponsive: ending it")
+                    renderer?.terminate()
+                }
+
+                override fun onRenderProcessResponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {}
+            })
+        }
+
+        fun hasRenderProcess(web: WebView): Boolean = runCatching { web.webViewRenderProcess != null }.getOrDefault(false)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private object Api30 {
+        fun recentExits(context: Context, packageName: String): List<SafeGraphics.ExitRecord> {
+            val am = context.getSystemService(ActivityManager::class.java)
+            return am?.getHistoricalProcessExitReasons(packageName, 0, 0).orEmpty().map {
+                SafeGraphics.ExitRecord(it.timestamp, it.reason, it.processName, it.description)
+            }
+        }
+
+        fun hideSystemUi(window: android.view.Window) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.systemBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
+    }
+
+    @RequiresApi(34)
+    private object Api34 {
+        fun sendAlarmShowIntent(context: Context, show: android.app.PendingIntent) {
+            val options = android.app.ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            show.send(context, 0, null, null, null, null, options.toBundle())
+        }
+    }
+
+    private fun parseMimeCharset(contentType: String?): Pair<String, String?> {
+        val ct = contentType ?: "application/octet-stream"
+        val mime = ct.substringBefore(';').trim()
+        val charset = if (ct.contains("charset=")) ct.substringAfter("charset=").trim() else null
+        return mime to charset
+    }
+
+    private fun proxyReadOnlyImageLegacy(url: Uri): WebResourceResponse {
+        if (!::link.isInitialized) return forbiddenLegacy()
+        val path = url.encodedPath?.removePrefix("/agent") ?: return forbiddenLegacy()
+        val query = url.encodedQuery?.let { "?$it" } ?: ""
+        val r = try {
+            link.request("GET", path + query, AgentLink.panelReadTimeout(null, path + query))
+        } catch (_: Throwable) {
+            return forbiddenLegacy()
+        }
+        if (r.code < 400) markHostAnswer()
+        if (r.code !in 200..299) {
+            runCatching { r.body.close() }
+            return forbiddenLegacy()
+        }
+        val (mime, charset) = parseMimeCharset(r.contentType)
+        return WebResourceResponse(mime, charset, r.body)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
     private fun fromPanel(req: WebResourceRequest): Boolean =
         req.requestHeaders.keys.any { it.equals(PANEL_HEADER, ignoreCase = true) } ||
             (req.method == "GET" && req.url.path in READ_ONLY_IMAGES)
 
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
     private fun proxy(req: WebResourceRequest): WebResourceResponse {
         val path = req.url.encodedPath!!.removePrefix("/agent")
         val query = req.url.encodedQuery?.let { "?$it" } ?: ""
         val wait = req.requestHeaders.entries.firstOrNull { it.key.equals(TIMEOUT_HEADER, ignoreCase = true) }?.value
         val r = link.request(req.method, path + query, AgentLink.panelReadTimeout(wait, path + query))
         if (r.code < 400) markHostAnswer()
-        val ct = r.contentType ?: "application/octet-stream"
-        val mime = ct.substringBefore(';').trim()
-        val charset = if (ct.contains("charset=")) ct.substringAfter("charset=").trim() else null
+        val (mime, charset) = parseMimeCharset(r.contentType)
         val status = if (r.code in 100..599 && r.code !in 300..399) r.code else 502
         // The agent's own protection headers go along: a frame can open an image route as a document, and an uploaded
         // SVG icon would then run its script in the panel's origin without the CSP sandbox. The image routes need no
@@ -1139,11 +1315,7 @@ class MainActivity : Activity(), SensorEventListener {
     @Suppress("DEPRECATION")
     private fun hideSystemUi() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.systemBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
+            Api30.hideSystemUi(window)
         } else {
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
@@ -1332,21 +1504,7 @@ class MainActivity : Activity(), SensorEventListener {
      * that fails or never answers counts as one: it is drawn by the same graphics chip.
      */
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
-    private fun windowIsFlat(): Boolean {
-        if (!panelInFront) return false
-        val copy = android.graphics.Bitmap.createBitmap(160, 90, android.graphics.Bitmap.Config.ARGB_8888)
-        val answered = java.util.concurrent.CountDownLatch(1)
-        var result = android.view.PixelCopy.ERROR_UNKNOWN
-        try {
-            android.view.PixelCopy.request(window, copy, { result = it; answered.countDown() }, standbyHandler)
-        } catch (_: IllegalArgumentException) {
-            return false // the window has no surface yet: nothing is shown
-        }
-        if (!answered.await(3, TimeUnit.SECONDS) || result != android.view.PixelCopy.SUCCESS) return true
-        val pixels = IntArray(copy.width * copy.height)
-        copy.getPixels(pixels, 0, copy.width, 0, 0, copy.width, copy.height)
-        return GraphicsLoss.oneColour(pixels)
-    }
+    private fun windowIsFlat(): Boolean = Api26.windowIsFlat(window, standbyHandler)
 
     /**
      * Keeps the trace, then asks for the app in a new process. Not when the last such restart is too recent, when the panel
@@ -1590,6 +1748,8 @@ class MainActivity : Activity(), SensorEventListener {
         sensorHandler.removeCallbacks(lightFlush)
         stream.stop()
         endScreenPlayer()
+        kitkatProxy?.close()
+        kitkatProxy = null
         link.trackpadSocket.close()
         link.close()
         if (hasWeb) {
@@ -1659,7 +1819,7 @@ class MainActivity : Activity(), SensorEventListener {
             for (index in 0 until locales.size()) languages.put(locales[index].toLanguageTag())
         } else {
             @Suppress("DEPRECATION")
-            languages.put(configuration.locale.toLanguageTag())
+            languages.put(formatLanguageTag(configuration.locale))
         }
         // only the panel itself, never a frame: a widget's frame keeps the panel's origin with allow-same-origin if its
         // page navigates to the panel's own address, and the origin rule alone would give that frame the key too
@@ -1669,9 +1829,10 @@ class MainActivity : Activity(), SensorEventListener {
         val safeClass = if (safeGraphics) "(function(){" +
             "var f=function(){var e=document.documentElement;if(e)e.classList.add('safe-gfx');return !!e;};" +
             "if(!f())new MutationObserver(function(m,o){if(f())o.disconnect();}).observe(document,{childList:true});})();" else ""
+        val agentOrigin = kitkatProxy?.let { "window.__phoneboxAgentOrigin='${it.baseUrl}';" } ?: ""
         // Changes with every install and update: the panel starts with the texts it kept only while they are this app's (index.html)
         val stamp = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }.getOrDefault(0L)
-        return "if(window.top===window){window.__phoneboxKey='$bridgeKey';window.__phoneboxLanguages=$languages;window.__phoneboxStamp=$stamp;$safeClass}"
+        return "if(window.top===window){window.__phoneboxKey='$bridgeKey';window.__phoneboxLanguages=$languages;window.__phoneboxStamp=$stamp;$agentOrigin$safeClass}"
     }
 
     private fun loadPanel() = web.loadUrl("$PANEL_ORIGIN/assets/www/index.html")
@@ -1877,9 +2038,7 @@ class MainActivity : Activity(), SensorEventListener {
      */
     private fun sendAlarmShowIntent(show: android.app.PendingIntent): Boolean = try {
         if (Build.VERSION.SDK_INT >= 34) {
-            val options = android.app.ActivityOptions.makeBasic()
-                .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-            show.send(this, 0, null, null, null, null, options.toBundle())
+            Api34.sendAlarmShowIntent(this, show)
         } else show.send()
         true
     } catch (_: Exception) { false } // CanceledException, or another app's intent refused (screen pinning…)
@@ -2058,8 +2217,9 @@ class MainActivity : Activity(), SensorEventListener {
             if (!ok(key)) return
             runOnUiThread {
                 val lp = window.attributes
+                val minBrightness = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) 0.12f else 0.01f
                 lp.screenBrightness =
-                    if (value < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else value.coerceIn(0.01f, 1f)
+                    if (value < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else value.coerceIn(minBrightness, 1f)
                 window.attributes = lp
             }
         }
@@ -2073,7 +2233,7 @@ class MainActivity : Activity(), SensorEventListener {
             if (!ok(key)) return
             val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator? ?: return
             if (!v.hasVibrator()) return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) v.vibrate(VibrationEffect.createOneShot(14, VibrationEffect.DEFAULT_AMPLITUDE))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Api26.vibrateOneShot(v, 14)
             else @Suppress("DEPRECATION") v.vibrate(14)
         }
 
@@ -2094,14 +2254,8 @@ class MainActivity : Activity(), SensorEventListener {
             val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator? ?: return
             val timings = pattern.split(',').mapNotNull { it.trim().toLongOrNull() }.toLongArray()
             if (!v.hasVibrator() || timings.isEmpty()) return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val effect = if (percent > 0 && v.hasAmplitudeControl()) {
-                    val amplitude = (percent * 255 + 50) / 100
-                    val levels = IntArray(timings.size) { i -> if (i % 2 == 0) 0 else amplitude }
-                    VibrationEffect.createWaveform(timings, levels, -1)
-                } else VibrationEffect.createWaveform(timings, -1)
-                v.vibrate(effect)
-            } else @Suppress("DEPRECATION") v.vibrate(timings, -1)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Api26.vibrateWaveform(v, timings, percent)
+            else @Suppress("DEPRECATION") v.vibrate(timings, -1)
         }
 
         /** The graphics mode and whether safe graphics are on now, as JSON: {"mode":"auto","safe":false,"tripped":false}. */
@@ -2170,7 +2324,7 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface
         fun pluginRecovery(key: String): Boolean {
             if (!ok(key) || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
-            val probe = { !destroyed && runCatching { web.webViewRenderProcess != null }.getOrDefault(false) }
+            val probe = { !destroyed && Api29.hasRenderProcess(web) }
             if (Looper.myLooper() == Looper.getMainLooper()) return probe()
             val answer = java.util.concurrent.atomic.AtomicBoolean(false)
             val done = java.util.concurrent.CountDownLatch(1)
@@ -2252,9 +2406,10 @@ class MainActivity : Activity(), SensorEventListener {
          */
         @JavascriptInterface
         fun nextAlarm(key: String): String {
-            if (!ok(key)) return "null"
-            val next = (getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.nextAlarmClock ?: return "null"
-            return JSONObject().put("at", next.triggerTime).toString()
+            if (!ok(key) || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return "null"
+            val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return "null"
+            val trigger = Api21.nextAlarmTriggerTime(am) ?: return "null"
+            return JSONObject().put("at", trigger).toString()
         }
 
         /**
@@ -2265,7 +2420,8 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface
         fun openAlarms(key: String, create: Boolean): Boolean {
             if (!ok(key)) return false
-            val show = if (create) null else (getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.nextAlarmClock?.showIntent
+            val show = if (create || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) null
+            else (getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.let { Api21.nextAlarmShowIntent(it) }
             val intent = Intent(if (create) AlarmClock.ACTION_SET_ALARM else AlarmClock.ACTION_SHOW_ALARMS)
             runOnUiThread {
                 if (show != null && sendAlarmShowIntent(show)) return@runOnUiThread
@@ -2282,18 +2438,8 @@ class MainActivity : Activity(), SensorEventListener {
          */
         @JavascriptInterface
         fun setPinned(key: String, on: Boolean) {
-            if (!ok(key)) return
-            runOnUiThread {
-                val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                val pinned = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    val mode = am.lockTaskModeState
-                    if (mode == ActivityManager.LOCK_TASK_MODE_LOCKED) return@runOnUiThread
-                    mode == ActivityManager.LOCK_TASK_MODE_PINNED
-                } else {
-                    @Suppress("DEPRECATION") am.isInLockTaskMode
-                }
-                try { if (on && !pinned) startLockTask() else if (!on && pinned) stopLockTask() } catch (_: Exception) {}
-            }
+            if (!ok(key) || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return
+            runOnUiThread { Api21.setPinned(this@MainActivity, on) }
         }
 
         /** The computers this phone is paired with (for switching over Wi-Fi). */
@@ -2400,9 +2546,8 @@ class MainActivity : Activity(), SensorEventListener {
         fun canMinimize(key: String): Boolean {
             if (!ok(key)) return false
             val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            val pinned = if (am == null) false
-                else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
-                else @Suppress("DEPRECATION") am.isInLockTaskMode
+            val pinned = if (am == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) false
+                else Api21.isPinned(am)
             if (pinned) return false
             val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             val defaultHome = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
@@ -2651,8 +2796,8 @@ class MainActivity : Activity(), SensorEventListener {
         private const val STORAGE_MOVE_FAILED = "storage-move-to-http-failed"
         private const val MOVED_KEYS = "phonebox-storage-move-done"
         private val NO_STORE = mapOf("Cache-Control" to "no-store")
-        private const val PANEL_HEADER = "X-PhoneBox-Panel"
-        private const val TIMEOUT_HEADER = "X-PhoneBox-Timeout"
+        internal const val PANEL_HEADER = "X-PhoneBox-Panel"
+        internal const val TIMEOUT_HEADER = "X-PhoneBox-Timeout"
         /** Per process, so a recreated activity neither logs the same marks again nor eats the saved count (#1035). */
         private val fdWatch = FdCensus.Watch.forSdk(Build.VERSION.SDK_INT)
         private val lastRunLogged = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -2666,6 +2811,8 @@ class MainActivity : Activity(), SensorEventListener {
             "/agent/api/steam/cover", "/agent/api/wallpaper")
         private val PASSED_HEADERS = setOf("content-security-policy", "x-content-type-options")
         private val DOCUMENT_TYPES = setOf("text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml")
+        @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
         private fun FORBIDDEN() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", NO_STORE, java.io.ByteArrayInputStream(ByteArray(0)))
+        private fun forbiddenLegacy() = WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
     }
 }
