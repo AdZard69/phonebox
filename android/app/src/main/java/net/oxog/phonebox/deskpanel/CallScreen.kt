@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.annotation.RequiresApi
 
 /**
  * Opens an app's call screen when it rings while the panel is in front (#2112). Android launches a call's full-screen intent
@@ -26,13 +27,15 @@ object CallScreen {
      * panel is in front, and opened only if it is at that moment: a call that began elsewhere does not jump up later, when an
      * update of its notification arrives after the user came back to the panel.
      */
-    fun posted(listener: NotificationListenerService, sbn: StatusBarNotification, ranking: NotificationListenerService.RankingMap?, dialer: () -> String?) {
+    fun posted(listener: NotificationListenerService, sbn: StatusBarNotification, ranking: Any?, dialer: () -> String?) {
+        if (Build.VERSION.SDK_INT < 21) return
         val context: Context = listener
         if (!BridgePrefs.callScreenEnabled(context)) return
         val n = sbn.notification ?: return
-        if (n.category != Notification.CATEGORY_CALL) return // cheap first: almost every notification stops here
+        val cat = Api21.category(n)
+        if (cat != CATEGORY_CALL) return // cheap first: almost every notification stops here
         val pick = pick(
-            pkg = sbn.packageName, own = context.packageName, dialer = dialer(), category = n.category,
+            pkg = sbn.packageName, own = context.packageName, dialer = dialer(), category = cat,
             callType = callType(n),
             hasFullScreen = n.fullScreenIntent != null, hasContent = n.contentIntent != null,
             importanceHigh = importanceHigh(sbn, n, ranking),
@@ -40,7 +43,7 @@ object CallScreen {
         val intent = when (pick) { Pick.FULL_SCREEN -> n.fullScreenIntent; Pick.CONTENT -> n.contentIntent; Pick.NONE -> null } ?: return
         // a screen only: from Android 12 the intent says what it starts, and one that would send a broadcast or start a service
         // is left alone (below that Android cannot tell, and these two intents start the app's activity by convention)
-        if (Build.VERSION.SDK_INT >= 31 && !intent.isActivity) return
+        if (Build.VERSION.SDK_INT >= 31 && !Api31.isActivity(intent)) return
         val key = keyOf(sbn)
         val app = context.applicationContext
         // on the main thread, in order with the removals, the clear and the seed, and in the same step as the check that the
@@ -61,6 +64,7 @@ object CallScreen {
 
     /** The call notification went away: the next call under the same key is a new call. */
     fun removed(sbn: StatusBarNotification) {
+        if (Build.VERSION.SDK_INT < 21) return
         val key = keyOf(sbn)
         main.post { keys.forget(key) }
     }
@@ -75,10 +79,11 @@ object CallScreen {
      * was disconnected is forgotten and one that is still there stays closed.
      */
     fun seed(listener: NotificationListenerService) {
+        if (Build.VERSION.SDK_INT < 21) return
         main.post {
             // a read that fails keeps what was noted: an empty snapshot would let a call still ringing open again
             val active = try { listener.activeNotifications } catch (_: Exception) { return@post }
-            keys.replace(active.orEmpty().filter { it.notification?.category == Notification.CATEGORY_CALL }.map { keyOf(it) })
+            keys.replace(active.orEmpty().filter { Api21.category(it.notification) == CATEGORY_CALL }.map { keyOf(it) })
         }
     }
 
@@ -91,7 +96,7 @@ object CallScreen {
      */
     fun pick(pkg: String, own: String, dialer: String?, category: String?, callType: Int,
              hasFullScreen: Boolean, hasContent: Boolean, importanceHigh: Boolean): Pick {
-        if (category != Notification.CATEGORY_CALL) return Pick.NONE
+        if (category != CATEGORY_CALL) return Pick.NONE
         // a dialer that cannot be named (Android 5, or the lookup failed) might be this call's: leave every call to Android then
         if (dialer == null || pkg == own || pkg == dialer || pkg in NotificationFilter.IN_CALL_UIS) return Pick.NONE
         if (callType == CALL_TYPE_ONGOING) return Pick.NONE
@@ -101,26 +106,52 @@ object CallScreen {
 
     /** Notification.CallStyle's type for a call in progress (1 is incoming, 3 screening). */
     const val CALL_TYPE_ONGOING = 2
+    private const val CATEGORY_CALL = "call"
 
-    private fun keyOf(sbn: StatusBarNotification) = sbn.key ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}"
+    private fun keyOf(sbn: StatusBarNotification) =
+        (if (Build.VERSION.SDK_INT >= 20) sbn.key else null) ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}"
 
     @Suppress("DEPRECATION")
-    private fun importanceHigh(sbn: StatusBarNotification, n: Notification, map: NotificationListenerService.RankingMap?): Boolean {
+    private fun importanceHigh(sbn: StatusBarNotification, n: Notification, map: Any?): Boolean {
         if (Build.VERSION.SDK_INT < 26) return n.priority >= Notification.PRIORITY_HIGH
-        val ranking = NotificationListenerService.Ranking()
-        return try { map?.getRanking(sbn.key, ranking) == true && ranking.importance >= NotificationManager.IMPORTANCE_HIGH }
-        catch (_: Exception) { false }
+        return Api26.importanceHigh(keyOf(sbn), map)
     }
 
     private fun send(intent: PendingIntent) {
         try {
-            if (Build.VERSION.SDK_INT >= 34) {
-                // from Android 14 the sender has to say it lends its foreground state (the panel in front) to the app's activity
-                val options = ActivityOptions.makeBasic()
-                    .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle()
-                intent.send(null, 0, null, null, null, null, options)
-            } else intent.send()
+            if (Build.VERSION.SDK_INT >= 34) Api34.send(intent)
+            else intent.send()
         } catch (_: Exception) {} // the call ended (cancelled intent) or the app refused: the heads-up stays as before
+    }
+
+    @RequiresApi(21)
+    private object Api21 {
+        fun category(n: Notification?): String? = n?.category
+    }
+
+    @RequiresApi(26)
+    private object Api26 {
+        fun importanceHigh(key: String, map: Any?): Boolean {
+            val rankingMap = map as? NotificationListenerService.RankingMap ?: return false
+            val ranking = NotificationListenerService.Ranking()
+            return try { rankingMap.getRanking(key, ranking) && ranking.importance >= NotificationManager.IMPORTANCE_HIGH }
+            catch (_: Exception) { false }
+        }
+    }
+
+    @RequiresApi(31)
+    private object Api31 {
+        fun isActivity(intent: PendingIntent): Boolean = intent.isActivity
+    }
+
+    @RequiresApi(34)
+    private object Api34 {
+        fun send(intent: PendingIntent) {
+            // from Android 14 the sender has to say it lends its foreground state (the panel in front) to the app's activity
+            val options = ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle()
+            intent.send(null, 0, null, null, null, null, options)
+        }
     }
 }
 
