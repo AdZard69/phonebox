@@ -247,12 +247,12 @@ export function patchBasicJsForKitkat(source) {
     "      theme() { c = color(m.color); box.style.setProperty('--c', c); if (window.__pbTintCard) window.__pbTintCard(box, lbl, c); },",
   );
   out = out.replace(
-    "    const head = h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));\n    const main = h('div', 's-main');\n    const canvas = h('canvas');\n    box.append(head, main, canvas);",
-    "    const head = h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));\n    const main = h('div', 's-main');\n    const canvas = h('canvas');\n    box.append(head, main, canvas);\n    if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, color((single || (typeof metrics !== 'undefined' ? metrics : METRICS)[keys[0]]).color));",
+    "    const main = h('div', 's-main');\n    const canvas = h('canvas');\n    if (head) box.append(head, main, canvas);\n    else box.append(main, canvas);",
+    "    const main = h('div', 's-main');\n    const canvas = h('canvas');\n    if (head) box.append(head, main, canvas);\n    else box.append(main, canvas);\n    if (window.__pbTintCard) window.__pbTintCard(box, head ? head.firstChild : null, color((single || (typeof metrics !== 'undefined' ? metrics : METRICS)[keys[0]]).color));",
   );
   out = out.replace(
     /theme\(\) \{ box\.style\.setProperty\('--c', color\(\(single \|\| (metrics|METRICS)\[keys\[0\]\]\)\.color\)\); \},/,
-    "theme() { const __cc = color((single || $1[keys[0]]).color); box.style.setProperty('--c', __cc); if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, __cc); },",
+    "theme() { const __cc = color((single || $1[keys[0]]).color); box.style.setProperty('--c', __cc); if (window.__pbTintCard) window.__pbTintCard(box, head ? head.firstChild : null, __cc); },",
   );
   out = out.replace(
     "    const meter = (name, txt, pct, c) => {\n      const e = h('div', 'meter', h('div', 'm-row', h('span', null, name), h('span', null, txt)), h('div', 'track', h('i')));\n      e.querySelector('i').style.width = Math.min(100, pct) + '%';\n      if (c) e.style.setProperty('--c', c);\n      return e;\n    };",
@@ -267,8 +267,8 @@ export function patchBasicJsForKitkat(source) {
     "$&\n  const __qCol = document.body.dataset.theme === 'white' ? st.light || '#94a3b8' : st.color;\n  card.style.setProperty('--q', __qCol);\n  if (window.__pbTintCard) window.__pbTintCard(card, null, __qCol);",
   );
   out = out.replace(
-    "  card.appendChild(h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),\n    p.updatedAt ? h('span', 'q-upd', fmtDur(clockNow() - p.updatedAt) + ' ago') : null));",
-    "  const __qHead = h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),\n    p.updatedAt ? h('span', 'q-upd', fmtDur(clockNow() - p.updatedAt) + ' ago') : null);\n  __qHead.firstChild.style.color = __qCol;\n  const __qPlan = __qHead.querySelector('.q-plan');\n  if (__qPlan) {\n    __qPlan.style.color = __qCol;\n    if (window.__pbColorAlpha) __qPlan.style.background = window.__pbColorAlpha(__qCol, 0.16);\n  }\n  card.appendChild(__qHead);",
+    /  card\.appendChild\(h\('div', 'q-head', h\('span', 'q-logo', (st\.logo|providerLogo\(st\))\), h\('span', 'q-name', p\.name\), h\('span', 'q-plan', p\.id === 'ollama' \? quotaText\(p\.plan\) : p\.plan\),\n    p\.updatedAt \? h\('span', 'q-upd', fmtDur\(clockNow\(\) - p\.updatedAt\) \+ ' ago'\) : null\)\);/,
+    "  const __qHead = h('div', 'q-head', h('span', 'q-logo', $1), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),\n    p.updatedAt ? h('span', 'q-upd', fmtDur(clockNow() - p.updatedAt) + ' ago') : null);\n  __qHead.firstChild.style.color = __qCol;\n  const __qPlan = __qHead.querySelector('.q-plan');\n  if (__qPlan) {\n    __qPlan.style.color = __qCol;\n    if (window.__pbColorAlpha) __qPlan.style.background = window.__pbColorAlpha(__qCol, 0.16);\n  }\n  card.appendChild(__qHead);",
   );
   out = out.replace(
     '    dial.innerHTML = ringSvg(shownPct, pacePos); // numbers only',

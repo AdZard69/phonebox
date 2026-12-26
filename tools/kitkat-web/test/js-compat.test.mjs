@@ -144,6 +144,8 @@ test('buildKitkatJs bundles real main.js and transpiles standalone scripts clean
     assert.ok(!/\bexport\s+/.test(bundle));
     assert.ok(!/new RegExp\([^;]*['"][guisvdy]*u[guisvdy]*['"]\)/.test(bundle), 'main.bundle.js must not construct RegExp with u flag');
     assert.match(bundle, /var\s+__qCol\b/, 'main.bundle.js must define __qCol when patching quotaCard');
+    assert.ok(bundle.includes('__qHead') && bundle.includes('__qPlan.style.color'), 'main.bundle.js must patch quotaCard header colors');
+    assert.match(bundle, /__pbTintCard\(box,\s*head\d*\s*\?\s*head\d*\.firstChild\s*:\s*null/, 'main.bundle.js must wire W.chart card tint with optional header guard');
     assert.ok(bundle.includes('__pbSyncRangeFill'), 'main.bundle.js must wire __pbSyncRangeFill for range sliders');
     assert.ok(bundle.includes('__pbMountFlipClock') && bundle.includes('__pbUpdateFlipClock'), 'main.bundle.js must wire split-flap flip clock helper');
     assert.ok(bundle.includes('pb-clock-only'), 'main.bundle.js must mark dedicated Clock-only widgets');
