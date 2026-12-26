@@ -284,3 +284,90 @@ test('kitkat-i18n supports deriveStrings and translation overrides', () => {
   assert.equal(I.tc('Clock'), 'Zaman');
   assert.equal(I.tp('Done'), 'Tamam');
 });
+
+test('mounts split-flap flip clock and flips only when hour or minute changes', async () => {
+  function mkClassList() {
+    const set = new Set();
+    return {
+      add: (...cs) => cs.forEach((c) => set.add(c)),
+      remove: (...cs) => cs.forEach((c) => set.delete(c)),
+      contains: (c) => set.has(c),
+    };
+  }
+  function mkEl(tag) {
+    const el = {
+      tagName: tag,
+      className: '',
+      classList: mkClassList(),
+      style: {},
+      children: [],
+      textContent: '',
+      clientWidth: 1256,
+      clientHeight: 720,
+      offsetWidth: 570,
+      appendChild(child) {
+        this.children.push(child);
+        return child;
+      },
+      querySelectorAll(sel) {
+        const cls = sel.startsWith('.') ? sel.slice(1) : sel;
+        const hits = [];
+        const walk = (n) => {
+          for (const ch of n.children || []) {
+            if ((ch.className || '').split(/\s+/).includes(cls)) hits.push(ch);
+            walk(ch);
+          }
+        };
+        walk(this);
+        return hits;
+      },
+      get firstChild() {
+        return this.children[0] || null;
+      },
+    };
+    el.ownerDocument = fakeDoc;
+    return el;
+  }
+  const fakeDoc = {
+    documentElement: { classList: { add() {} } },
+    contains: () => true,
+    createDocumentFragment: () => ({ appendChild() {} }),
+    createTextNode: (t) => ({ nodeType: 3, textContent: t }),
+    createEvent: () => ({ initCustomEvent() {} }),
+    createElement: (tag) => mkEl(tag),
+  };
+
+  const ctx = runShims({ document: fakeDoc, innerWidth: 1280, innerHeight: 800 });
+  const box = mkEl('div');
+  ctx.__pbMountFlipClock(box);
+  assert.equal(box.classList.contains('pb-flip-mode'), true);
+  assert.ok(box.__pbFlipCards.hh && box.__pbFlipCards.mm);
+
+  ctx.__pbUpdateFlipClock(box, '02', '49', '');
+  const hh = box.__pbFlipCards.hh;
+  const mm = box.__pbFlipCards.mm;
+  assert.equal(hh.classList.contains('pb-flipping'), false);
+  assert.equal(mm.classList.contains('pb-flipping'), false);
+  assert.equal(hh.__parts.top.textContent, '02');
+  assert.equal(mm.__parts.top.textContent, '49');
+  assert.ok(parseInt(mm.style.height, 10) >= 500);
+  assert.equal(mm.__parts.top.style.lineHeight, mm.style.height);
+
+  // Same minute should not trigger animation
+  ctx.__pbUpdateFlipClock(box, '02', '49', '');
+  assert.equal(mm.classList.contains('pb-flipping'), false);
+
+  // Changing minute flips only the minute card, keeping hours stationary
+  ctx.__pbUpdateFlipClock(box, '02', '50', '');
+  assert.equal(hh.classList.contains('pb-flipping'), false);
+  assert.equal(mm.classList.contains('pb-flipping'), true);
+  assert.equal(mm.__parts.top.textContent, '50');
+  assert.equal(mm.__parts.bot.textContent, '49');
+  assert.equal(mm.__parts.leafTop.textContent, '49');
+  assert.equal(mm.__parts.leafBot.textContent, '50');
+
+  await new Promise((r) => setTimeout(r, 560));
+  assert.equal(mm.classList.contains('pb-flipping'), false);
+  assert.equal(mm.__parts.bot.textContent, '50');
+  assert.equal(mm.__parts.leafTop.textContent, '50');
+});

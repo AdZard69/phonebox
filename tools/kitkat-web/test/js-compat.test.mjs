@@ -144,6 +144,9 @@ test('buildKitkatJs bundles real main.js and transpiles standalone scripts clean
     assert.ok(!/new RegExp\([^;]*['"][guisvdy]*u[guisvdy]*['"]\)/.test(bundle), 'main.bundle.js must not construct RegExp with u flag');
     assert.match(bundle, /var\s+__qCol\b/, 'main.bundle.js must define __qCol when patching quotaCard');
     assert.ok(bundle.includes('__pbSyncRangeFill'), 'main.bundle.js must wire __pbSyncRangeFill for range sliders');
+    assert.ok(bundle.includes('__pbMountFlipClock') && bundle.includes('__pbUpdateFlipClock'), 'main.bundle.js must wire split-flap flip clock helper');
+    assert.ok(bundle.includes('pb-clock-only'), 'main.bundle.js must mark dedicated Clock-only widgets');
+    assert.ok(!bundle.includes('PB_TS') && !bundle.includes('PB_END') && !bundle.includes('PB_DIAG'), 'main.bundle.js must not ship temporary swipe debug logs');
     assert.ok(!bundle.includes('METRICS[keys[0]]') || bundle.includes('typeof metrics'), 'main.bundle.js must not call raw METRICS[keys[0]] in W.chart');
     assert.ok(patchControlsJsForKitkat("input.style.setProperty('--p', (hi > lo ? Math.max(0, Math.min(100, (input.value - lo) / (hi - lo) * 100)) : 0) + '%');").includes('__pbSyncRangeFill'));
     assert.ok(fs.existsSync(path.join(out, 'polyfills-kitkat.js')));

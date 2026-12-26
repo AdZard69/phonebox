@@ -777,4 +777,134 @@
     inputEl.style.backgroundPosition = 'center';
     inputEl.style.backgroundSize = '100% 4px';
   };
+
+  // Full-screen Split-Flap Flip Clock helper for Chromium 30/33 (Flip Clock UI, bold tiles, minute/hour flip only)
+  root.__pbMountFlipClock = function (box) {
+    if (!box || box.__pbFlipMounted) return;
+    var doc = box.ownerDocument || root.document;
+    if (!doc || !doc.createElement) return;
+    box.__pbFlipMounted = true;
+    box.classList.add('pb-flip-mode');
+
+    var wrap = doc.createElement('div');
+    wrap.className = 'pb-flip-wrap';
+
+    var makeCard = function (kind) {
+      var card = doc.createElement('div');
+      card.className = 'pb-flip-card pb-flip-' + kind;
+
+      var mkHalf = function (cls) {
+        var el = doc.createElement('div');
+        el.className = cls;
+        var span = doc.createElement('span');
+        span.className = 'pb-flip-num';
+        span.textContent = '--';
+        el.appendChild(span);
+        return el;
+      };
+
+      var top = mkHalf('pb-flip-half top');
+      var bot = mkHalf('pb-flip-half bot');
+      var leafTop = mkHalf('pb-flip-leaf pb-flip-top');
+      var leafBot = mkHalf('pb-flip-leaf pb-flip-bot');
+      var hinge = doc.createElement('div');
+      hinge.className = 'pb-flip-hinge';
+
+      card.appendChild(top);
+      card.appendChild(bot);
+      card.appendChild(leafTop);
+      card.appendChild(leafBot);
+      card.appendChild(hinge);
+
+      var apEl = null;
+      if (kind === 'hh') {
+        apEl = doc.createElement('div');
+        apEl.className = 'pb-flip-ap';
+        card.appendChild(apEl);
+      }
+
+      card.__parts = {
+        top: top.firstChild,
+        bot: bot.firstChild,
+        leafTop: leafTop.firstChild,
+        leafBot: leafBot.firstChild,
+        ap: apEl,
+      };
+      card.__val = null;
+      card.__timer = 0;
+      return card;
+    };
+
+    var hhCard = makeCard('hh');
+    var mmCard = makeCard('mm');
+    wrap.appendChild(hhCard);
+    wrap.appendChild(mmCard);
+    box.appendChild(wrap);
+    box.__pbFlipCards = { wrap: wrap, hh: hhCard, mm: mmCard, w: 0, h: 0 };
+  };
+
+  root.__pbUpdateFlipClock = function (box, hhText, mmText, apText) {
+    if (!box || !box.__pbFlipCards) return;
+    var state = box.__pbFlipCards;
+    var bw = box.clientWidth || root.innerWidth || 1260;
+    var bh = box.clientHeight || root.innerHeight || 740;
+    if (bw !== state.w || bh !== state.h) {
+      state.w = bw;
+      state.h = bh;
+      var cardW = Math.min(570, Math.max(180, Math.floor((bw - 56) / 2)));
+      var cardH = Math.min(560, Math.max(180, Math.floor(bh * 0.84)));
+      var fontPx = Math.round(Math.min(cardH * 0.74, cardW * 0.70));
+      var cards = [state.hh, state.mm];
+      for (var c = 0; c < cards.length; c++) {
+        var card = cards[c];
+        card.style.width = cardW + 'px';
+        card.style.height = cardH + 'px';
+        var nums = card.querySelectorAll('.pb-flip-num');
+        for (var i = 0; i < nums.length; i++) {
+          nums[i].style.fontSize = fontPx + 'px';
+          nums[i].style.lineHeight = cardH + 'px';
+        }
+      }
+      state.mm.style.marginLeft = Math.max(18, Math.round(bw * 0.022)) + 'px';
+    }
+
+    var flipCard = function (card, nextVal) {
+      var val = String(nextVal == null ? '--' : nextVal);
+      if (card.__val === val) return;
+      var parts = card.__parts;
+      if (card.__val === null || val === '--') {
+        card.__val = val;
+        parts.top.textContent = val;
+        parts.bot.textContent = val;
+        parts.leafTop.textContent = val;
+        parts.leafBot.textContent = val;
+        card.classList.remove('pb-flipping');
+        return;
+      }
+      var prevVal = card.__val;
+      card.__val = val;
+      if (card.__timer) clearTimeout(card.__timer);
+      card.classList.remove('pb-flipping');
+      parts.top.textContent = val;
+      parts.bot.textContent = prevVal;
+      parts.leafTop.textContent = prevVal;
+      parts.leafBot.textContent = val;
+      void card.offsetWidth;
+      card.classList.add('pb-flipping');
+      card.__timer = setTimeout(function () {
+        card.__timer = 0;
+        parts.bot.textContent = val;
+        parts.leafTop.textContent = val;
+        card.classList.remove('pb-flipping');
+      }, 500);
+    };
+
+    flipCard(state.hh, hhText);
+    flipCard(state.mm, mmText);
+    if (state.hh.__parts.ap) {
+      var ap = String(apText || '').trim();
+      state.hh.__parts.ap.textContent = ap;
+      state.hh.__parts.ap.style.display = ap ? 'block' : 'none';
+    }
+  };
 })(window);

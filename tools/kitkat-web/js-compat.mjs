@@ -309,6 +309,25 @@ export function patchBasicJsForKitkat(source) {
     "      box.classList.toggle('brk', kind !== 'focus');\n      box.classList.toggle('long', kind === 'long');\n      box.classList.toggle('run', !!st.endsAt);",
     "      box.classList.toggle('brk', kind !== 'focus');\n      box.classList.toggle('long', kind === 'long');\n      box.classList.toggle('run', !!st.endsAt);\n      if (window.__pbTintCard) window.__pbTintCard(box, phase, kind === 'long' ? '#38bdf8' : kind === 'focus' ? '#ef4444' : '#22c55e');",
   );
+  // Full-screen Clock-only scaling, clean centering, hidden seconds, and minute-only DOM writes
+  out = out.replace(
+    "W.clock = {\n  bare: true, needs: ['tick', 'state', 'weather', 'quotas', 'work'],\n  create(box, { o }) {",
+    "W.clock = {\n  bare: true, needs: ['tick', 'state', 'weather', 'quotas', 'work'],\n  create(box, { o, at, w }) {",
+  );
+  out = out.replace(
+    "    box.classList.toggle('no-colon-blink', o.blinkColon === false);",
+    "    const __pbClockOnly = !status && !date && !wx;\n" +
+    "    const __pbClockHero = !!((w && w.w >= 9 && w.h >= 5) || (at && at.w >= 9 && at.h >= 5));\n" +
+    "    box.classList.toggle('no-colon-blink', o.blinkColon === false);\n" +
+    "    box.classList.toggle('pb-clock-only', __pbClockOnly);\n" +
+    "    box.classList.toggle('pb-clock-hero', __pbClockHero);\n" +
+    "    if (__pbClockOnly && __pbClockHero && window.__pbMountFlipClock) window.__pbMountFlipClock(box);",
+  );
+  out = out.replace(
+    "          mm.textContent = pad(now.getMinutes());",
+    "          setText(mm, pad(now.getMinutes()));\n" +
+    "          if (__pbClockOnly && __pbClockHero && window.__pbUpdateFlipClock) window.__pbUpdateFlipClock(box, hh.textContent, mm.textContent, ap.textContent);",
+  );
   return out;
 }
 

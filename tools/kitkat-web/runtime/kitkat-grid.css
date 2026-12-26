@@ -105,6 +105,195 @@ html.pb-no-grid #overview {
   padding: 6px 10px;
 }
 
+.pb-no-grid .w-clock.clock-centered {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.pb-no-grid .w-clock.clock-centered > .clock {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
+  -webkit-justify-content: center;
+  justify-content: center;
+  width: 100%;
+  margin-left: 0;
+}
+
+.pb-no-grid .w-clock.pb-clock-hero .clock {
+  font-size: 28vw;
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.pb-no-grid .w-clock.pb-clock-only .clock .sec {
+  display: none !important;
+}
+
+.pb-no-grid .w-clock.no-colon-blink .clock .colon,
+.pb-no-grid .w-clock.no-colon-blink .clock .colon.dim {
+  opacity: 0.72 !important;
+}
+
+/* Split-Flap Flip Clock mode for dedicated Clock-only full screen pages */
+.pb-no-grid .w-clock.pb-flip-mode {
+  padding: 0 12px;
+}
+
+.pb-no-grid .w-clock.pb-flip-mode > .clock {
+  display: none !important;
+}
+
+.pb-no-grid .pb-flip-wrap {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.pb-no-grid .pb-flip-card {
+  position: relative;
+  border-radius: 36px;
+  background: #14161b;
+  border: 1px solid #282c36;
+  overflow: hidden;
+  -webkit-perspective: 1400px;
+  perspective: 1400px;
+  -webkit-flex: none;
+  flex: none;
+}
+
+.pb-no-grid .pb-flip-half,
+.pb-no-grid .pb-flip-leaf {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  overflow: hidden;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.pb-no-grid .pb-flip-half.top,
+.pb-no-grid .pb-flip-leaf.pb-flip-top {
+  top: 0;
+  background: #1a1c22;
+  border-top-left-radius: 35px;
+  border-top-right-radius: 35px;
+  -webkit-transform-origin: 50% 100%;
+  transform-origin: 50% 100%;
+}
+
+.pb-no-grid .pb-flip-half.bot,
+.pb-no-grid .pb-flip-leaf.pb-flip-bot {
+  top: 50%;
+  background: #14161b;
+  border-bottom-left-radius: 35px;
+  border-bottom-right-radius: 35px;
+  -webkit-transform-origin: 50% 0%;
+  transform-origin: 50% 0%;
+}
+
+.pb-no-grid .pb-flip-leaf {
+  display: none;
+  z-index: 4;
+}
+
+.pb-no-grid .pb-flip-num {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 200%;
+  display: block;
+  text-align: center;
+  font-family: "sans-serif-condensed", "Roboto Condensed", Impact, "Arial Black", Roboto, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #eceef2;
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-no-grid .pb-flip-half.top .pb-flip-num,
+.pb-no-grid .pb-flip-leaf.pb-flip-top .pb-flip-num {
+  top: 0;
+}
+
+.pb-no-grid .pb-flip-half.bot .pb-flip-num,
+.pb-no-grid .pb-flip-leaf.pb-flip-bot .pb-flip-num {
+  top: -100%;
+}
+
+.pb-no-grid .pb-flip-hinge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  background: #07090d;
+  z-index: 8;
+}
+
+.pb-no-grid .pb-flip-ap {
+  position: absolute;
+  left: 22px;
+  bottom: 16px;
+  font-family: "sans-serif-condensed", "Roboto Condensed", Roboto, sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #8a94a3;
+  z-index: 9;
+  display: none;
+}
+
+@-webkit-keyframes pbFlipTop {
+  0% { -webkit-transform: rotateX(0deg); }
+  100% { -webkit-transform: rotateX(-90deg); }
+}
+
+@keyframes pbFlipTop {
+  0% { transform: rotateX(0deg); }
+  100% { transform: rotateX(-90deg); }
+}
+
+@-webkit-keyframes pbFlipBot {
+  0% { -webkit-transform: rotateX(90deg); }
+  100% { -webkit-transform: rotateX(0deg); }
+}
+
+@keyframes pbFlipBot {
+  0% { transform: rotateX(90deg); }
+  100% { transform: rotateX(0deg); }
+}
+
+html.pb-no-grid .pb-flip-card.pb-flipping .pb-flip-leaf.pb-flip-top {
+  display: block;
+  -webkit-animation: pbFlipTop 0.23s ease-in forwards !important;
+  animation: pbFlipTop 0.23s ease-in forwards !important;
+}
+
+html.pb-no-grid .pb-flip-card.pb-flipping .pb-flip-leaf.pb-flip-bot {
+  display: block;
+  -webkit-transform: rotateX(90deg);
+  transform: rotateX(90deg);
+  -webkit-animation: pbFlipBot 0.25s ease-out 0.22s forwards !important;
+  animation: pbFlipBot 0.25s ease-out 0.22s forwards !important;
+}
+
 .pb-no-grid .deck-grid {
   display: block;
   position: relative;
