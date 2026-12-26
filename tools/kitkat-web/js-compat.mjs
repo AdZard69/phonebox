@@ -128,13 +128,13 @@ export function patchMainJsForKitkat(source) {
     "    if (ta && ta !== 'auto' && ta !== 'manipulation' && !/pan-(x|left|right)/.test(ta)) return false;",
   );
   out = out.replace(
-    '  if (dt < 700 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {',
-    '  if (window.__pbSinglePage && mainCount > 1 && dt < 1200 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.25) {\n' +
+    /if \((?:swipeCanTurn\(\) && )?dt < 700 && Math\.abs\(dx\) >= (?:40|swipeMinPx\(\)) && Math\.abs\(dx\) > Math\.abs\(dy\) \* 1\.3\) \{/,
+    'if (window.__pbSinglePage && mainCount > 1 && dt < 1200 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.25) {\n' +
     '    lastTouch = Date.now();\n' +
     '    goPage((curPage + (dx < 0 ? 1 : mainCount - 1)) % mainCount, true, true);\n' +
     '    return;\n' +
     '  }\n' +
-    '  if (dt < 700 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {',
+    '  $&',
   );
   out = out.replace(
     '  }, enabled ? E_INK_REFRESH_MS : 250);',
@@ -162,7 +162,7 @@ export function patchMainJsForKitkat(source) {
     "export function emo(e, cls = '') { const n = emojiIcon(e); if (!n) return document.createTextNode(e == null ? '' : String(e)); const el = icon(n, cls); if (__PB_EMO_COL[n]) el.style.color = __PB_EMO_COL[n]; return el; }",
   );
   out = out.replace(
-    'export function keyButton(s, { cover = false, label = true } = {}) {',
+    /export function keyButton\([^\n]*\)\s*\{/,
     'const __pbApplyKeyColor = (b, icon, colorVal, coverUpload) => {\n' +
     '  const c = colorVal || \'#38bdf8\';\n' +
     '  if (coverUpload) { b.style.borderColor = \'\'; b.style.background = \'\'; if (icon) icon.style.color = \'\'; return; }\n' +
@@ -170,7 +170,7 @@ export function patchMainJsForKitkat(source) {
     '  b.style.background = window.__pbColorAlpha ? window.__pbColorAlpha(c, 0.15) : \'\';\n' +
     '  if (icon) icon.style.color = c;\n' +
     '};\n' +
-    'export function keyButton(s, { cover = false, label = true } = {}) {',
+    '$&',
   );
   out = out.replace(
     "  b.style.setProperty('--k', s.color || '#6b7280');",
@@ -227,11 +227,11 @@ export function patchBasicJsForKitkat(source) {
   );
   out = out.replace(
     "    const head = h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));\n    const main = h('div', 's-main');\n    const canvas = h('canvas');\n    box.append(head, main, canvas);",
-    "    const head = h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));\n    const main = h('div', 's-main');\n    const canvas = h('canvas');\n    box.append(head, main, canvas);\n    if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, color((single || METRICS[keys[0]]).color));",
+    "    const head = h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));\n    const main = h('div', 's-main');\n    const canvas = h('canvas');\n    box.append(head, main, canvas);\n    if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, color((single || (typeof metrics !== 'undefined' ? metrics : METRICS)[keys[0]]).color));",
   );
   out = out.replace(
-    "      theme() { box.style.setProperty('--c', color((single || METRICS[keys[0]]).color)); },",
-    "      theme() { const __cc = color((single || METRICS[keys[0]]).color); box.style.setProperty('--c', __cc); if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, __cc); },",
+    /theme\(\) \{ box\.style\.setProperty\('--c', color\(\(single \|\| (metrics|METRICS)\[keys\[0\]\]\)\.color\)\); \},/,
+    "theme() { const __cc = color((single || $1[keys[0]]).color); box.style.setProperty('--c', __cc); if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, __cc); },",
   );
   out = out.replace(
     "    const meter = (name, txt, pct, c) => {\n      const e = h('div', 'meter', h('div', 'm-row', h('span', null, name), h('span', null, txt)), h('div', 'track', h('i')));\n      e.querySelector('i').style.width = Math.min(100, pct) + '%';\n      if (c) e.style.setProperty('--c', c);\n      return e;\n    };",
@@ -242,8 +242,8 @@ export function patchBasicJsForKitkat(source) {
     "meter(dk.name === '/' ? tp('DISK') : dk.name, Math.round((dk.usedGb / dk.totalGb) * 100) + '%', (dk.usedGb / dk.totalGb) * 100, cssVar('--up'))",
   );
   out = out.replace(
-    "  const st = Q_STYLE[baseProviderId(p.id)] || { color: '#94a3b8', logo: '●' };\n  const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : ''));\n  card.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);\n  if (flex) card.style.flex = flex;",
-    "  const st = Q_STYLE[baseProviderId(p.id)] || { color: '#94a3b8', logo: '●' };\n  const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : ''));\n  const __qCol = document.body.dataset.theme === 'white' ? st.light || '#94a3b8' : st.color;\n  card.style.setProperty('--q', __qCol);\n  if (window.__pbTintCard) window.__pbTintCard(card, null, __qCol);\n  if (flex) card.style.flex = flex;",
+    /const st = Q_STYLE\[baseProviderId\(p\.id\)\] \|\| \{ color: '#94a3b8', logo: '●' \};\n  const card = h\('div', 'q-card' \+ \(limits\.length >= 4 \? ' q-card-compact' : ''\)[^\n]*\);\n  card\.style\.setProperty\('--q', document\.body\.dataset\.theme === 'white' \? st\.light \|\| 'var\(--muted\)' : st\.color\);\n  if \(flex\) card\.style\.flex = flex;/,
+    "$&\n  const __qCol = document.body.dataset.theme === 'white' ? st.light || '#94a3b8' : st.color;\n  card.style.setProperty('--q', __qCol);\n  if (window.__pbTintCard) window.__pbTintCard(card, null, __qCol);",
   );
   out = out.replace(
     "  card.appendChild(h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),\n    p.updatedAt ? h('span', 'q-upd', fmtDur(clockNow() - p.updatedAt) + ' ago') : null));",
@@ -265,8 +265,8 @@ export function patchBasicJsForKitkat(source) {
   );
   // Sessions & GitHub & Calendar & Pomodoro color tinting + WorldClock Chrome 30 hour12 compatibility
   out = out.replace(
-    "    const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), light, sum);\n    // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)\n    const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));\n    box.append(head, list);\n    box.style.setProperty('--c', '#d97757');",
-    "    const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), light, sum);\n    // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)\n    const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));\n    box.append(head, list);\n    box.style.setProperty('--c', '#d97757');\n    if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, '#d97757');",
+    "    box.style.setProperty('--c', '#d97757');",
+    "    box.style.setProperty('--c', '#d97757');\n    if (window.__pbTintCard) window.__pbTintCard(box, head.firstChild, '#d97757');",
   );
   out = out.replace(
     "    box.append(h('div', 'w-head', h('span', 's-label', 'GitHub'), user, bell),",

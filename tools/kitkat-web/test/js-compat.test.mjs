@@ -138,8 +138,12 @@ test('buildKitkatJs bundles real main.js and transpiles standalone scripts clean
     const bundle = fs.readFileSync(path.join(out, 'main.bundle.js'), 'utf8');
     assert.ok(bundle.length > 50_000);
     assert.ok(bundle.includes('__pbPlaceGridCell'));
+    assert.match(bundle, /(var|function)\s+__pbApplyKeyColor\b/, 'main.bundle.js must define __pbApplyKeyColor before calling it');
+    assert.match(bundle, /window\.__pbSinglePage\s*&&\s*mainCount\s*>\s*1/, 'main.bundle.js must inject Chrome 30 single-page swipe turn');
     assert.ok(!/\bexport\s+/.test(bundle));
     assert.ok(!/new RegExp\([^;]*['"][guisvdy]*u[guisvdy]*['"]\)/.test(bundle), 'main.bundle.js must not construct RegExp with u flag');
+    assert.match(bundle, /var\s+__qCol\b/, 'main.bundle.js must define __qCol when patching quotaCard');
+    assert.ok(!bundle.includes('METRICS[keys[0]]') || bundle.includes('typeof metrics'), 'main.bundle.js must not call raw METRICS[keys[0]] in W.chart');
     assert.ok(fs.existsSync(path.join(out, 'polyfills-kitkat.js')));
     assert.ok(fs.existsSync(path.join(out, 'locales.bundle.js')));
     assert.ok(fs.readFileSync(path.join(out, 'locales.bundle.js'), 'utf8').length < 400_000, 'locales.bundle.js should inline only English for fast KitKat startup');
