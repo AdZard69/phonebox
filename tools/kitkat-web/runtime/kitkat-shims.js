@@ -704,6 +704,8 @@
   root.__pbFitMediaLayout = function (box, img) {
     if (!box || !box.classList) return;
     if (root.CSS && root.CSS.supports && root.CSS.supports('height', '1cqh')) return;
+    var hasArt = !!(img && img.classList && img.classList.contains('on'));
+    box.classList.toggle('pb-no-art', !hasArt);
     var bw = box.clientWidth || 0;
     var bh = box.clientHeight || 0;
     if (!bw || !bh) return;
@@ -712,6 +714,12 @@
     box.classList.toggle('pb-media-lg', stack && bw >= 500 && bh >= 400);
     var wrap = box.querySelector && box.querySelector('.art-wrap');
     if (!wrap) return;
+    if (!hasArt) {
+      var idleSize = stack ? 64 : Math.max(48, Math.min(68, bh - 92));
+      wrap.style.width = idleSize + 'px';
+      wrap.style.height = idleSize + 'px';
+      return;
+    }
     var nw = img && img.naturalWidth > 0 ? img.naturalWidth : 16;
     var nh = img && img.naturalHeight > 0 ? img.naturalHeight : 9;
     var maxW, maxH;
@@ -733,5 +741,40 @@
     }
     wrap.style.width = Math.max(64, w) + 'px';
     wrap.style.height = Math.max(64, h) + 'px';
+  };
+
+  // Dynamic <input type="range"> fill track for Chromium 30 (replaces CSS var(--p) inside ::-webkit-slider-runnable-track)
+  root.__pbSyncRangeFill = function (inputEl, pctVal) {
+    if (!inputEl || !inputEl.style) return;
+    if (root.CSS && root.CSS.supports && root.CSS.supports('color', 'var(--test)')) return;
+    var n = parseFloat(pctVal);
+    var p = isNaN(n) ? 50 : Math.max(0, Math.min(100, n));
+    var doc = inputEl.ownerDocument || root.document;
+    var isWhite = doc && doc.body && doc.body.dataset && doc.body.dataset.theme === 'white';
+    var fg = isWhite ? '#0f172a' : '#eef2f6';
+    var bg = isWhite ? 'rgba(15,23,42,0.18)' : 'rgba(255,255,255,0.16)';
+    var parent = inputEl.parentNode;
+    if (parent && parent.classList && parent.classList.contains('vol-slide')) {
+      var track = parent.querySelector && parent.querySelector('.pb-rtrack');
+      if (!track && doc && doc.createElement) {
+        track = doc.createElement('span');
+        track.className = 'pb-rtrack';
+        var fill = doc.createElement('i');
+        track.appendChild(fill);
+        parent.insertBefore(track, inputEl);
+      }
+      if (track) {
+        track.style.background = bg;
+        if (track.firstChild) {
+          track.firstChild.style.background = fg;
+          track.firstChild.style.width = p + '%';
+        }
+        return;
+      }
+    }
+    inputEl.style.backgroundImage = '-webkit-linear-gradient(left, ' + fg + ' ' + p + '%, ' + bg + ' ' + p + '%)';
+    inputEl.style.backgroundRepeat = 'no-repeat';
+    inputEl.style.backgroundPosition = 'center';
+    inputEl.style.backgroundSize = '100% 4px';
   };
 })(window);

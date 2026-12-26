@@ -113,11 +113,26 @@ test('computes percentage absolute bounds when CSS grid is unsupported', () => {
     classList: { toggle(c, on) { toggled[c] = !!on; } },
     querySelector: (s) => (s === '.art-wrap' ? wrap : null),
   };
-  ctx.__pbFitMediaLayout(mediaBox, { naturalWidth: 336, naturalHeight: 188 });
+  ctx.__pbFitMediaLayout(mediaBox, { naturalWidth: 336, naturalHeight: 188, classList: { contains: (c) => c === 'on' } });
   assert.equal(toggled['pb-media-col'], true);
   assert.equal(toggled['pb-media-lg'], true);
+  assert.equal(toggled['pb-no-art'], false);
   assert.ok(parseInt(wrap.style.width, 10) >= 400);
   assert.ok(parseInt(wrap.style.height, 10) >= 220);
+
+  ctx.__pbFitMediaLayout(mediaBox, { naturalWidth: 0, naturalHeight: 0, classList: { contains: () => false } });
+  assert.equal(toggled['pb-no-art'], true);
+  assert.equal(wrap.style.width, '64px');
+
+  const fillBar = { style: {} };
+  const trackEl = { style: {}, firstChild: fillBar };
+  const volSlide = {
+    classList: { contains: (c) => c === 'vol-slide' },
+    querySelector: (s) => (s === '.pb-rtrack' ? trackEl : null),
+  };
+  const volInput = { parentNode: volSlide, style: {} };
+  ctx.__pbSyncRangeFill(volInput, 82);
+  assert.equal(fillBar.style.width, '82%');
 
   if (typeof Intl === 'object' && Intl.DateTimeFormat) {
     const FakeIntl = {

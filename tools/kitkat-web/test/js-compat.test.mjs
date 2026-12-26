@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildKitkatJs, patchBasicJsForKitkat, patchLyricsJsForKitkat, patchMainJsForKitkat, transpileToChrome30 } from '../js-compat.mjs';
+import { buildKitkatJs, patchBasicJsForKitkat, patchControlsJsForKitkat, patchLyricsJsForKitkat, patchMainJsForKitkat, transpileToChrome30 } from '../js-compat.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const wwwSrc = path.resolve(__dirname, '../../../android/app/src/main/assets/www');
@@ -143,7 +143,9 @@ test('buildKitkatJs bundles real main.js and transpiles standalone scripts clean
     assert.ok(!/\bexport\s+/.test(bundle));
     assert.ok(!/new RegExp\([^;]*['"][guisvdy]*u[guisvdy]*['"]\)/.test(bundle), 'main.bundle.js must not construct RegExp with u flag');
     assert.match(bundle, /var\s+__qCol\b/, 'main.bundle.js must define __qCol when patching quotaCard');
+    assert.ok(bundle.includes('__pbSyncRangeFill'), 'main.bundle.js must wire __pbSyncRangeFill for range sliders');
     assert.ok(!bundle.includes('METRICS[keys[0]]') || bundle.includes('typeof metrics'), 'main.bundle.js must not call raw METRICS[keys[0]] in W.chart');
+    assert.ok(patchControlsJsForKitkat("input.style.setProperty('--p', (hi > lo ? Math.max(0, Math.min(100, (input.value - lo) / (hi - lo) * 100)) : 0) + '%');").includes('__pbSyncRangeFill'));
     assert.ok(fs.existsSync(path.join(out, 'polyfills-kitkat.js')));
     assert.ok(fs.existsSync(path.join(out, 'locales.bundle.js')));
     assert.ok(fs.readFileSync(path.join(out, 'locales.bundle.js'), 'utf8').length < 400_000, 'locales.bundle.js should inline only English for fast KitKat startup');

@@ -680,9 +680,59 @@ html.pb-no-grid #overview {
   justify-content: center;
 }
 
+.pb-no-grid .ic {
+  position: relative;
+  display: block;
+  padding: 0;
+  line-height: 0;
+  width: 44px;
+  height: 44px;
+  -webkit-flex: 0 0 auto;
+  flex: 0 0 auto;
+}
+
+.pb-no-grid .ic > svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  display: block;
+  vertical-align: middle;
+}
+
+.pb-no-grid .ic.play {
+  width: 52px;
+  height: 52px;
+}
+
+.pb-no-grid .ic.play > svg {
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+}
+
+.pb-no-grid .ic.sm {
+  width: 34px;
+  height: 34px;
+}
+
+.pb-no-grid .ic.sm > svg {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+}
+
 .pb-no-grid .w-media.pb-media-lg .ic {
   width: 52px;
   height: 52px;
+}
+
+.pb-no-grid .w-media.pb-media-lg .ic > svg {
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
 }
 
 .pb-no-grid .w-media.pb-media-lg .ic.play {
@@ -690,9 +740,77 @@ html.pb-no-grid #overview {
   height: 62px;
 }
 
-.pb-no-grid .w-media.pb-media-lg .ic.play svg {
+.pb-no-grid .w-media.pb-media-lg .ic.play > svg {
   width: 30px;
   height: 30px;
+  margin: -15px 0 0 -15px;
+}
+
+.pb-no-grid .art-ph {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 34px;
+  line-height: 34px;
+  margin-top: -17px;
+  text-align: center;
+  display: block;
+}
+
+.pb-no-grid .w-media.pb-no-art .art-wrap {
+  border-radius: 12px;
+}
+
+.pb-no-grid .w-media.idle .m-progress,
+.pb-no-grid .w-media.no-length .m-progress {
+  display: none !important;
+}
+
+.pb-no-grid .vol-slide {
+  position: relative;
+}
+
+.pb-no-grid .vol-slide .pb-rtrack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.pb-no-grid .vol-slide .pb-rtrack i {
+  display: block;
+  height: 100%;
+  width: 50%;
+  border-radius: 2px;
+  background: #eef2f6;
+}
+
+.pb-no-grid input[type=range] {
+  position: relative;
+  z-index: 1;
+  background-color: transparent;
+}
+
+.pb-no-grid input[type=range]::-webkit-slider-runnable-track {
+  background: transparent !important;
+  border: none !important;
+  height: 4px;
+}
+
+/* Declutter noisy headers, lock badges, and irrelevant update hints on KitKat */
+.pb-no-grid .ov-head small,
+.pb-no-grid #ovVer,
+.pb-no-grid .status .upd,
+.pb-no-grid .p-title .p-lock {
+  display: none !important;
 }
 
 .pb-no-grid .w-pomodoro .timer-layout,
@@ -778,17 +896,27 @@ html.pb-no-grid #overview {
 }
 
 .pb-no-grid .pb {
+  position: relative;
   width: 48px;
   height: 48px;
+  padding: 0;
+  line-height: 0;
   font-size: 18px;
-  display: -webkit-flex;
-  display: flex;
-  -webkit-align-items: center;
-  align-items: center;
-  -webkit-justify-content: center;
-  justify-content: center;
+  display: inline-block;
+  vertical-align: middle;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.10);
+}
+
+.pb-no-grid .pb > svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  display: block;
+  vertical-align: middle;
 }
 
 .pb-no-grid .w-pomodoro .g-dial .fg {

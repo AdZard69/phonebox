@@ -197,6 +197,13 @@ export function patchLyricsJsForKitkat(source) {
   );
 }
 
+export function patchControlsJsForKitkat(source) {
+  return source.replace(
+    "input.style.setProperty('--p', (hi > lo ? Math.max(0, Math.min(100, (input.value - lo) / (hi - lo) * 100)) : 0) + '%');",
+    "const __pbP = hi > lo ? Math.max(0, Math.min(100, (input.value - lo) / (hi - lo) * 100)) : 0; input.style.setProperty('--p', __pbP + '%'); if (window.__pbSyncRangeFill) window.__pbSyncRangeFill(input, __pbP);",
+  );
+}
+
 export function patchBasicJsForKitkat(source) {
   let out = source.replace(
     '    box.append(grid);\n    return { update: () => applyToggles(box) };',
@@ -206,7 +213,11 @@ export function patchBasicJsForKitkat(source) {
   );
   out = out.replace(
     '        grid.appendChild(e); // keeps the order\n      }',
-    '        grid.appendChild(e); // keeps the order\n      }\n      if (window.__pbPlaceUniformGrid) window.__pbPlaceUniformGrid(grid, cols, rows, 3);',
+    '        if (grid.__pbCursor == null) grid.__pbCursor = 0;\n        if (grid.children[grid.__pbCursor] !== e) grid.insertBefore(e, grid.children[grid.__pbCursor] || null);\n        grid.__pbCursor++;\n      }\n      grid.__pbCursor = 0;\n      if (window.__pbPlaceUniformGrid) window.__pbPlaceUniformGrid(grid, cols, rows, 3);',
+  );
+  out = out.replace(
+    "      sum.textContent = box.clientWidth > 380 ? loadPart + t('w.procsSummary', { n: data.total, apps: data.groupCount ?? data.groups.length }) : loadPart + t('w.procsSummaryShort', { n: data.total });",
+    "      sum.textContent = loadPart + t('w.procsSummaryShort', { n: data.total });",
   );
   out = out.replace(
     "    const val = h('b', null, '—'), unit = h('small'), sub = h('div', 't-sub', ' ');",
@@ -262,6 +273,14 @@ export function patchBasicJsForKitkat(source) {
     "    img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); setArtColor(averageColor(img), img); });",
     "    if (window.__pbFitMediaLayout) { window.__pbFitMediaLayout(box, img); setTimeout(() => window.__pbFitMediaLayout(box, img), 60); }\n" +
     "    img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); if (window.__pbFitMediaLayout) window.__pbFitMediaLayout(box, img); setArtColor(averageColor(img), img); });",
+  );
+  out = out.replace(
+    /img\.classList\.remove\('on'\);/g,
+    "$& if (window.__pbFitMediaLayout) window.__pbFitMediaLayout(box, img);",
+  );
+  out = out.replace(
+    "const paintVol = (v) => { vol.style.setProperty('--p', v + '%'); q('.vol-val').textContent = v; };",
+    "const paintVol = (v) => { vol.style.setProperty('--p', v + '%'); if (window.__pbSyncRangeFill) window.__pbSyncRangeFill(vol, v); q('.vol-val').textContent = v; };",
   );
   // Sessions & GitHub & Calendar & Pomodoro color tinting + WorldClock Chrome 30 hour12 compatibility
   out = out.replace(
@@ -336,6 +355,7 @@ export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
   const pcEntry = path.resolve(wwwSrcDir, 'widgets', 'pc.js');
   const basicEntry = path.resolve(wwwSrcDir, 'widgets', 'basic.js');
   const lyricsEntry = path.resolve(wwwSrcDir, 'widgets', 'lyrics.js');
+  const controlsEntry = path.resolve(wwwSrcDir, 'widgets', 'controls.js');
   const mainBundleRes = await esbuild.build({
     entryPoints: [mainEntry],
     bundle: true,
@@ -364,6 +384,11 @@ export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
           if (path.resolve(args.path) !== lyricsEntry) return null;
           const raw = await fs.promises.readFile(args.path, 'utf8');
           return { contents: patchLyricsJsForKitkat(raw), loader: 'js' };
+        });
+        build.onLoad({ filter: /[\\/]widgets[\\/]controls\.js$/ }, async (args) => {
+          if (path.resolve(args.path) !== controlsEntry) return null;
+          const raw = await fs.promises.readFile(args.path, 'utf8');
+          return { contents: patchControlsJsForKitkat(raw), loader: 'js' };
         });
       },
     }],
