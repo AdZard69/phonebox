@@ -96,10 +96,17 @@ object SafeGraphics {
     fun since(state: State): Long =
         if (state.mode == Mode.AUTO && state.tripped) maxOf(state.modeSetAtMs, state.trippedAtMs) else state.modeSetAtMs
 
-    fun decide(state: State, exits: List<ExitRecord>, nowMs: Long, packageName: String): Decision {
+    fun decide(
+        state: State,
+        exits: List<ExitRecord>,
+        nowMs: Long,
+        packageName: String,
+        legacyDefaultSafe: Boolean = false,
+    ): Decision {
         fun crashedSince(sinceMs: Long) = nativeCrashes(exits, nowMs, packageName, sinceMs) >= CRASHES_TO_TRIP
         return when {
             state.mode == Mode.HARDWARE -> Decision(false, false, state, false)
+            legacyDefaultSafe && state.mode == Mode.AUTO -> Decision(true, true, state, false)
             state.mode == Mode.AUTO && !state.tripped ->
                 if (crashedSince(since(state))) Decision(true, false, state.copy(tripped = true, trippedAtMs = nowMs), true)
                 else Decision(false, false, state, false)
@@ -117,10 +124,12 @@ object SafeGraphics {
     fun choose(mode: Mode, nowMs: Long): State = State(mode, false, nowMs)
 
     /** Whether the current state has the effects off without looking at crashes (the state after [choose], or a kept one). */
-    fun isSafe(state: State): Boolean = state.mode == Mode.SAFE || (state.mode == Mode.AUTO && state.tripped)
+    fun isSafe(state: State, legacyDefaultSafe: Boolean = false): Boolean =
+        state.mode == Mode.SAFE || (state.mode == Mode.AUTO && (state.tripped || legacyDefaultSafe))
 
-    /** Whether the current state draws the WebView in software (only ever after crashes with the effects off). */
-    fun isSoftware(state: State): Boolean = isSafe(state) && state.software
+    /** Whether the current state draws the WebView in software (only ever after crashes with the effects off, or pre-Lollipop Automatic). */
+    fun isSoftware(state: State, legacyDefaultSafe: Boolean = false): Boolean =
+        isSafe(state, legacyDefaultSafe) && (state.software || (legacyDefaultSafe && state.mode == Mode.AUTO))
 
     /** What the panel's page reads (window.Android.graphics): the mode, and whether the effects are off and drawing is in software now. */
     fun json(state: State, safe: Boolean, software: Boolean = false): String =
