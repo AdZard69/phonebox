@@ -220,7 +220,15 @@ export function transformCssForKitkat(css, rootVars) {
 
     rule.walkDecls((decl) => {
       if (decl.prop.startsWith('--')) {
-        decl.value = resolveMathFunctions(resolveCssVars(decl.value, localVars));
+        let varVal = resolveMathFunctions(resolveCssVars(decl.value, localVars));
+        varVal = varVal.replace(/color-mix\(\s*in\s+srgb\s*,\s*#([0-9a-fA-F]{6})\s+(\d*\.?\d+)%\s*,\s*transparent\s*\)/gi, (_, hex, pct) => {
+          const r = parseInt(hex.slice(0, 2), 16);
+          const g = parseInt(hex.slice(2, 4), 16);
+          const b = parseInt(hex.slice(4, 6), 16);
+          const a = +(parseFloat(pct) / 100).toFixed(3);
+          return `rgba(${r},${g},${b},${a})`;
+        });
+        decl.value = varVal;
         return;
       }
 
