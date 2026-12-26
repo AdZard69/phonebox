@@ -699,8 +699,9 @@ class MainActivity : Activity(), SensorEventListener {
                 val r = if (body != null) link.request(method, pathAndQuery, body, contentType, timeoutMs)
                 else link.request(method, pathAndQuery, timeoutMs)
                 if (r.code < 400) markHostAnswer()
-                val trackedBody = if (pathAndQuery.substringBefore('?') == "/api/controls/listen" && r.code == 200) trackListenStream(r.body) else r.body
-                AgentLink.Reply(r.code, trackedBody, r.contentType, r.headers)
+                if (pathAndQuery.substringBefore('?') == "/api/controls/listen" && r.code == 200) {
+                    AgentLink.Reply(r.code, r.contentType, trackListenStream(r.body), r.headers, r.transportUnknown)
+                } else r
             }
         }
         // once per process, not per activity, on a thread of its own: this activity's executor may be shut down before it runs

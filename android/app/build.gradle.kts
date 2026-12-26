@@ -133,7 +133,8 @@ afterEvaluate {
 }
 
 dependencies {
-    implementation("androidx.webkit:webkit:1.12.1")
+    "modernImplementation"("androidx.webkit:webkit:1.12.1")
+    "kitkatImplementation"("androidx.webkit:webkit:1.11.0")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
