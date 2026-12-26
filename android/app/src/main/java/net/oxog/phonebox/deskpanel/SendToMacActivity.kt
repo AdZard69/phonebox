@@ -43,7 +43,11 @@ class SendToMacActivity : Activity() {
             val number = NumberFormat.getIntegerInstance()
             preview.shown + "\n\n" + getString(R.string.bridge_confirm_more, number.format(preview.moreChars), number.format(preview.moreLines))
         }
-        val theme = if (night) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert
+        val theme = if (Build.VERSION.SDK_INT >= 21) {
+            if (night) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert
+        } else {
+            if (night) android.R.style.Theme_Holo_Dialog else android.R.style.Theme_Holo_Light_Dialog
+        }
         dialog = AlertDialog.Builder(this, theme)
             .setTitle(getString(R.string.bridge_confirm_title))
             .setMessage(message)
