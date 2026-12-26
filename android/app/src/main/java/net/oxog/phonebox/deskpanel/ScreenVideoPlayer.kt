@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Build
 import android.view.Surface
+import androidx.annotation.RequiresApi
 import java.io.DataInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -132,7 +133,23 @@ internal class ScreenVideoPlayer(
         }
         try {
             try { codec.configure(format(true), surface, null, 0) }
-            catch (_: Exception) { codec.reset(); codec.configure(format(false), surface, null, 0) }
+            catch (_: Exception) {
+                if (Build.VERSION.SDK_INT >= 21) {
+                    Api21.resetAndConfigure(codec, format(false), surface)
+                } else {
+                    codec.release()
+                    val fallback = MediaCodec.createDecoderByType(MIME)
+                    try {
+                        fallback.configure(format(false), surface, null, 0)
+                        fallback.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+                        fallback.start()
+                        return fallback
+                    } catch (e: Exception) {
+                        fallback.release()
+                        throw e
+                    }
+                }
+            }
             codec.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT)
             codec.start()
         } catch (e: Throwable) {
@@ -160,7 +177,9 @@ internal class ScreenVideoPlayer(
         while (!stopped) {
             val index = codec.dequeueInputBuffer(20_000)
             if (index < 0) continue
-            val buffer = codec.getInputBuffer(index) ?: return
+            val buffer = if (Build.VERSION.SDK_INT >= 21) Api21.inputBuffer(codec, index)
+            else @Suppress("DEPRECATION") codec.inputBuffers.getOrNull(index)
+            if (buffer == null) return
             buffer.clear()
             buffer.put(frame)
             codec.queueInputBuffer(index, 0, frame.size, System.nanoTime() / 1000, 0)
@@ -207,6 +226,16 @@ internal class ScreenVideoPlayer(
             stopped = true
             try { input?.close() } catch (_: Exception) {}
         }
+    }
+
+    @RequiresApi(21)
+    private object Api21 {
+        fun resetAndConfigure(codec: MediaCodec, format: MediaFormat, surface: Surface) {
+            codec.reset()
+            codec.configure(format, surface, null, 0)
+        }
+
+        fun inputBuffer(codec: MediaCodec, index: Int): ByteBuffer? = codec.getInputBuffer(index)
     }
 
     private companion object {

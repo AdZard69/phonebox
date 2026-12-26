@@ -58,7 +58,7 @@ class BluetoothMic(context: Context, private val onRoute: (linkUp: Boolean) -> U
             }
         }
         val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) app.registerReceiver(r, filter, Context.RECEIVER_NOT_EXPORTED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Api33.registerReceiver(app, r, filter)
         else app.registerReceiver(r, filter)
         watching = r
     }
@@ -91,7 +91,7 @@ class BluetoothMic(context: Context, private val onRoute: (linkUp: Boolean) -> U
     }
 
     private fun linkUp(): Boolean =
-        if (Build.VERSION.SDK_INT >= 31) audio.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+        if (Build.VERSION.SDK_INT >= 31) Api31.linkUp(audio)
         else {
             // isBluetoothScoOn answers an app with the flag it set itself, not the link: the last SCO state broadcast
             // (sticky) says whether the link is up or still coming up
@@ -104,12 +104,7 @@ class BluetoothMic(context: Context, private val onRoute: (linkUp: Boolean) -> U
         watchLink()
         if (!on) modeBefore = audio.mode
         if (Build.VERSION.SDK_INT >= 31) {
-            val headset = audio.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
-            if (headset == null) { if (on) close(); return } // no headset now: the next call tries again
-            audio.mode = AudioManager.MODE_IN_COMMUNICATION
-            // a retry that fails after an earlier success must also let go of the silence track and the link: once
-            // on is false, neither set(false) nor release() would close them
-            if (!audio.setCommunicationDevice(headset)) { if (on) close() else audio.mode = modeBefore; return }
+            if (!Api31.open(audio)) { if (on) close(); return }
         } else {
             if (!audio.isBluetoothScoAvailableOffCall) { if (on) close(); return }
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -134,17 +129,16 @@ class BluetoothMic(context: Context, private val onRoute: (linkUp: Boolean) -> U
             val rate = 16_000
             val frames = rate / 10
             val bytes = frames * 2
-            // the constructor, not AudioTrack.Builder (API 23): the app runs from API 21
-            AudioTrack(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(rate)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
-                bytes, AudioTrack.MODE_STATIC, AudioManager.AUDIO_SESSION_ID_GENERATE,
-            ).apply {
+            val track = if (Build.VERSION.SDK_INT >= 21) Api21.createSilenceTrack(rate, bytes)
+            else @Suppress("DEPRECATION") AudioTrack(
+                AudioManager.STREAM_VOICE_CALL,
+                rate,
+                AudioFormat.CHANNEL_OUT_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                bytes,
+                AudioTrack.MODE_STATIC,
+            )
+            track.apply {
                 write(ByteArray(bytes), 0, bytes)
                 setLoopPoints(0, frames, -1)
                 play()
@@ -159,12 +153,53 @@ class BluetoothMic(context: Context, private val onRoute: (linkUp: Boolean) -> U
 
     private fun close() {
         dropSilence()
-        if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice()
+        if (Build.VERSION.SDK_INT >= 31) Api31.clearCommunicationDevice(audio)
         else {
             @Suppress("DEPRECATION") audio.isBluetoothScoOn = false
             @Suppress("DEPRECATION") audio.stopBluetoothSco()
         }
         audio.mode = modeBefore
         on = false
+    }
+
+    @androidx.annotation.RequiresApi(21)
+    private object Api21 {
+        fun createSilenceTrack(rate: Int, bytes: Int): AudioTrack =
+            AudioTrack(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(rate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+                bytes,
+                AudioTrack.MODE_STATIC,
+                AudioManager.AUDIO_SESSION_ID_GENERATE,
+            )
+    }
+
+    @androidx.annotation.RequiresApi(31)
+    private object Api31 {
+        fun linkUp(audio: AudioManager): Boolean =
+            audio.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+
+        fun open(audio: AudioManager): Boolean {
+            val headset = audio.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+                ?: return false
+            audio.mode = AudioManager.MODE_IN_COMMUNICATION
+            return audio.setCommunicationDevice(headset)
+        }
+
+        fun clearCommunicationDevice(audio: AudioManager) {
+            audio.clearCommunicationDevice()
+        }
+    }
+
+    @androidx.annotation.RequiresApi(33)
+    private object Api33 {
+        fun registerReceiver(app: Context, receiver: BroadcastReceiver, filter: IntentFilter) {
+            app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        }
     }
 }

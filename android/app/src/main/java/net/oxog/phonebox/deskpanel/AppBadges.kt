@@ -35,12 +35,12 @@ object AppBadges {
      * always tell the panel ([announce]), even with nothing counted: its widget then stops asking for notification access.
      */
     fun seed(listener: NotificationListenerService, announce: Boolean = true) = onMain(listener) {
-        val ranking = try { listener.currentRanking } catch (_: Exception) { null }
+        val ranking = if (Build.VERSION.SDK_INT >= 21) Api21.currentRanking(listener) else null
         val active = try { listener.activeNotifications } catch (_: Exception) { null }
         counts.replace(active.orEmpty().map { Triple(idOf(it), it.packageName, count(it, ranking)) }) || announce
     }
 
-    fun posted(context: Context, sbn: StatusBarNotification, ranking: NotificationListenerService.RankingMap?) {
+    fun posted(context: Context, sbn: StatusBarNotification, ranking: Any?) {
         val id = idOf(sbn)
         val n = count(sbn, ranking)
         onMain(context) { counts.set(id, sbn.packageName, n) }
@@ -78,23 +78,41 @@ object AppBadges {
 
     private fun tell(changed: Boolean) { if (changed) onChange?.invoke() }
 
+    private fun sbnKey(sbn: StatusBarNotification): String? =
+        if (Build.VERSION.SDK_INT >= 20) sbn.key else null
+
     /**
      * What matches a removal to its post. Android's key holds the tag the app chose, which can carry a conversation's name, so
      * only a digest of it is kept.
      */
-    private fun idOf(sbn: StatusBarNotification) = BadgeCounts.digest(sbn.key ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}")
+    private fun idOf(sbn: StatusBarNotification) = BadgeCounts.digest(sbnKey(sbn) ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}")
 
-    private fun count(sbn: StatusBarNotification, ranking: NotificationListenerService.RankingMap?): Int {
+    private fun count(sbn: StatusBarNotification, ranking: Any?): Int {
         val n = sbn.notification ?: return 0
         // the widget lists this user's apps: a work profile's or a cloned app's notification is not this app's
-        return BadgeCounts.of(n.flags, n.number, sbn.user == Process.myUserHandle(), badgeAllowed(sbn.key, ranking))
+        val ownUser = if (Build.VERSION.SDK_INT >= 21) Api21.ownUser(sbn) else true
+        return BadgeCounts.of(n.flags, n.number, ownUser, badgeAllowed(sbnKey(sbn), ranking))
     }
 
     /** Android's own "app icon badges" setting of the app and the channel (Android 8 and later). */
-    private fun badgeAllowed(key: String?, ranking: NotificationListenerService.RankingMap?): Boolean {
-        if (Build.VERSION.SDK_INT < 26 || key == null || ranking == null) return true
-        val r = NotificationListenerService.Ranking()
-        return !ranking.getRanking(key, r) || r.canShowBadge()
+    private fun badgeAllowed(key: String?, ranking: Any?): Boolean =
+        Build.VERSION.SDK_INT < 26 || key == null || ranking == null || Api26.badgeAllowed(key, ranking)
+
+    @androidx.annotation.RequiresApi(21)
+    private object Api21 {
+        fun currentRanking(listener: NotificationListenerService): Any? =
+            try { listener.currentRanking } catch (_: Exception) { null }
+
+        fun ownUser(sbn: StatusBarNotification): Boolean = sbn.user == Process.myUserHandle()
+    }
+
+    @androidx.annotation.RequiresApi(26)
+    private object Api26 {
+        fun badgeAllowed(key: String, ranking: Any): Boolean {
+            val map = ranking as? NotificationListenerService.RankingMap ?: return true
+            val r = NotificationListenerService.Ranking()
+            return !map.getRanking(key, r) || r.canShowBadge()
+        }
     }
 }
 
