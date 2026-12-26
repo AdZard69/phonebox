@@ -54,6 +54,10 @@
 
   var pref = 'auto';
   var active = 'en';
+  var OVERRIDES = {};
+  var OVERRIDE_MAX = 1500;
+  var PLACEHOLDER = /\{\w+\}/g;
+  var TAG = /<\/?[A-Za-z][^<>]*>/;
 
   try {
     var saved = localStorage.getItem('pb-lang');
@@ -106,9 +110,98 @@
   function getPref() { return pref; }
   function getLocale() { return (BY_CODE[active] || BY_CODE.en || { locale: 'en-GB' }).locale; }
 
-  function t(key, vars) {
+  function englishOf(key) {
+    if (typeof key !== 'string') return undefined;
+    if (key.indexOf('tc:') === 0 || key.indexOf('tp:') === 0) return key.length > 3 ? key.slice(3) : undefined;
+    return Object.prototype.hasOwnProperty.call(STRINGS.en, key) ? STRINGS.en[key] : undefined;
+  }
+
+  function countPlaceholders(s) {
+    var counts = Object.create(null);
+    var m = s.match(PLACEHOLDER);
+    if (!m) return counts;
+    for (var i = 0; i < m.length; i++) {
+      counts[m[i]] = (counts[m[i]] || 0) + 1;
+    }
+    return counts;
+  }
+
+  function opensMarkup(s) {
+    return /<(?:[A-Za-z/!?]|$)/.test(s);
+  }
+
+  function braces(s) {
+    var m = s.match(/[{}]/g);
+    return m ? m.length : 0;
+  }
+
+  function overrideProblem(english, text) {
+    if (typeof english !== 'string' || typeof text !== 'string') return { kind: 'empty', tokens: [] };
+    if (TAG.test(english)) return { kind: 'html', tokens: [] };
+    if (!text) return { kind: 'empty', tokens: [] };
+    if (text.length > OVERRIDE_MAX) return { kind: 'long', tokens: [], max: OVERRIDE_MAX };
+    var want = countPlaceholders(english);
+    var have = countPlaceholders(text);
+    var lost = [];
+    var wk = Object.keys(want);
+    for (var wi = 0; wi < wk.length; wi++) {
+      var p = wk[wi];
+      if ((have[p] || 0) < want[p]) lost.push(p);
+    }
+    if (lost.length) return { kind: 'keep', tokens: lost };
+    var extra = [];
+    var hk = Object.keys(have);
+    for (var hi = 0; hi < hk.length; hi++) {
+      var hp = hk[hi];
+      if ((want[hp] || 0) < have[hp]) extra.push(hp);
+    }
+    if (extra.length) return { kind: 'remove', tokens: extra };
+    var rest = text.replace(PLACEHOLDER, '');
+    if (opensMarkup(rest)) return { kind: 'markup', tokens: [] };
+    if (braces(rest) > braces(english.replace(PLACEHOLDER, ''))) return { kind: 'unclosed', tokens: [] };
+    return null;
+  }
+
+  function setOverrides(all) {
+    var before = JSON.stringify(OVERRIDES[active] || {});
+    var next = {};
+    var src = all && typeof all === 'object' ? all : {};
+    var langs = Object.keys(src);
+    for (var i = 0; i < langs.length; i++) {
+      var lang = langs[i];
+      if (lang === 'en' || !BY_CODE[lang]) continue;
+      var map = src[lang];
+      if (!map || typeof map !== 'object') continue;
+      var kept = {};
+      var hasKept = false;
+      var keys = Object.keys(map);
+      for (var j = 0; j < keys.length; j++) {
+        var key = keys[j];
+        var val = map[key];
+        var text = typeof val === 'string' ? val : (val && typeof val.text === 'string' ? val.text : undefined);
+        var english = englishOf(key);
+        if (english !== undefined && text !== undefined && !overrideProblem(english, text)) {
+          kept[key] = text;
+          hasKept = true;
+        }
+      }
+      if (hasKept) next[lang] = kept;
+    }
+    OVERRIDES = next;
+    return JSON.stringify(OVERRIDES[active] || {}) !== before;
+  }
+
+  function overrideOf(key) {
+    var map = OVERRIDES[active];
+    return map && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+  }
+
+  function t(key, vars) { return translate(key, vars, true); }
+
+  function translate(key, vars, own) {
     var dict = STRINGS[active] || STRINGS.en;
-    var s = dict[key];
+    var s = own ? overrideOf(key) : undefined;
+    if (s === undefined) s = dict[key];
     if (s === undefined) s = STRINGS.en[key];
     if (s === undefined) return key;
     if (vars) {
@@ -127,6 +220,8 @@
 
   function tc(text) {
     if (!text) return text;
+    var own = overrideOf('tc:' + text);
+    if (own !== undefined) return own;
     var dict = CATALOG[active];
     if (!dict || !Object.prototype.hasOwnProperty.call(dict, text)) return text;
     return dict[text];
@@ -134,6 +229,8 @@
 
   function tp(text) {
     if (!text) return text;
+    var own = overrideOf('tp:' + text);
+    if (own !== undefined) return own;
     var dict = PANEL[active];
     if (!dict || !Object.prototype.hasOwnProperty.call(dict, text)) return text;
     return dict[text];
@@ -149,7 +246,7 @@
     for (i = 0; i < els.length; i++) {
       el = els[i];
       k = el.getAttribute('data-i18n-html');
-      html = t(k);
+      html = translate(k, undefined, false);
       if (html !== k) el.innerHTML = html;
     }
     els = root.querySelectorAll('[data-i18n-placeholder]');
@@ -206,5 +303,9 @@
     tp: tp,
     applyDom: applyDom,
     populateSelect: populateSelect,
+    setOverrides: setOverrides,
+    overrideProblem: overrideProblem,
+    englishOf: englishOf,
+    deriveStrings: function () {},
   });
 })();

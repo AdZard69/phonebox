@@ -238,3 +238,34 @@ test('falls back cleanly when CSSStyleDeclaration.getPropertyValue returns undef
   style.removeProperty('--custom');
   assert.equal(style.getPropertyValue('--custom'), '');
 });
+
+test('kitkat-i18n supports deriveStrings and translation overrides', () => {
+  const i18nCode = fs.readFileSync(path.resolve(__dirname, '../runtime/kitkat-i18n.js'), 'utf8');
+  const ctx = {
+    window: null,
+    navigator: { languages: ['tr-TR'], language: 'tr-TR' },
+    document: { documentElement: {} },
+    PhoneBoxLocaleData: {
+      languages: [
+        { code: 'en', name: 'English', nativeName: 'English', locale: 'en-GB' },
+        { code: 'tr', name: 'Turkish', nativeName: 'Türkçe', locale: 'tr-TR' },
+      ],
+      locales: {
+        en: { strings: { 'panel.allowedTool': 'Allowed: {tool}' }, catalog: {}, panel: {} },
+        tr: { strings: { 'panel.allowedTool': 'İzin: {tool}' }, catalog: { Clock: 'Saat' }, panel: { Done: 'Bitti' } },
+      },
+    },
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(i18nCode, ctx);
+  const I = ctx.window.PhoneBoxI18n;
+  assert.equal(typeof I.deriveStrings, 'function');
+  I.deriveStrings();
+  assert.equal(I.englishOf('panel.allowedTool'), 'Allowed: {tool}');
+  assert.equal(I.overrideProblem('Allowed: {tool}', 'Missing placeholder')?.kind, 'keep');
+  assert.equal(I.setOverrides({ tr: { 'panel.allowedTool': 'Onaylandı: {tool}', 'tc:Clock': 'Zaman', 'tp:Done': 'Tamam' } }), true);
+  assert.equal(I.t('panel.allowedTool', { tool: 'ls' }), 'Onaylandı: ls');
+  assert.equal(I.tc('Clock'), 'Zaman');
+  assert.equal(I.tp('Done'), 'Tamam');
+});
