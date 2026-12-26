@@ -180,6 +180,17 @@ class SafeGraphicsTest {
         assertTrue(SafeGraphics.isSafe(State(Mode.AUTO, tripped = true)))
         assertFalse(SafeGraphics.isSafe(State(Mode.HARDWARE, tripped = true)))
         assertTrue(SafeGraphics.isSafe(State(Mode.SAFE)))
+        val legacyAuto = SafeGraphics.decide(State(), emptyList(), now, app, legacyDefaultSafe = true)
+        assertTrue(legacyAuto.safe)
+        assertTrue(legacyAuto.software)
+        assertFalse(legacyAuto.tellUser)
+        assertTrue(SafeGraphics.isSafe(State(), legacyDefaultSafe = true))
+        assertTrue(SafeGraphics.isSoftware(State(), legacyDefaultSafe = true))
+        val legacyHw = SafeGraphics.decide(State(Mode.HARDWARE), emptyList(), now, app, legacyDefaultSafe = true)
+        assertFalse(legacyHw.safe)
+        assertFalse(legacyHw.software)
+        assertFalse(SafeGraphics.isSafe(State(Mode.HARDWARE), legacyDefaultSafe = true))
+        assertFalse(SafeGraphics.isSoftware(State(Mode.HARDWARE), legacyDefaultSafe = true))
     }
 
     @Test
