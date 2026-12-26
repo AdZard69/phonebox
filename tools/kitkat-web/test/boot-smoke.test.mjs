@@ -29,6 +29,7 @@ function makeElement(tag = 'div', id = '', proto = null) {
       set(_, k, v) { styleProps.set(k, v); return true; },
       get(_, k) {
         if (k === 'setProperty') return (p, v) => styleProps.set(p, v);
+        if (k === 'getPropertyValue') return (p) => styleProps.get(p) || '';
         if (k === 'removeProperty') return (p) => styleProps.delete(p);
         if (k === 'getPropertyPriority') return () => '';
         return styleProps.get(k) || '';

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildKitkatJs, patchBasicJsForKitkat, patchMainJsForKitkat, transpileToChrome30 } from '../js-compat.mjs';
+import { buildKitkatJs, patchBasicJsForKitkat, patchLyricsJsForKitkat, patchMainJsForKitkat, transpileToChrome30 } from '../js-compat.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const wwwSrc = path.resolve(__dirname, '../../../android/app/src/main/assets/www');
@@ -83,15 +83,29 @@ test('patchBasicJsForKitkat lays out shortcuts and processes uniform grids', () 
   assert.ok(!patched.includes('sub.replaceChildren'));
 
   const extra = patchBasicJsForKitkat(`
-    img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); setArtColor(averageColor(img)); });
+    img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); setArtColor(averageColor(img), img); });
+  const st = Q_STYLE[baseProviderId(p.id)] || { color: '#94a3b8', logo: '●' };
+  const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : ''));
+  card.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);
+  if (flex) card.style.flex = flex;
+  card.appendChild(h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),
+    p.updatedAt ? h('span', 'q-upd', fmtDur(clockNow() - p.updatedAt) + ' ago') : null));
+    dial.innerHTML = ringSvg(shownPct, pacePos); // numbers only
     try { fmt = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); } catch (_) {}
       box.classList.toggle('brk', kind !== 'focus');
       box.classList.toggle('long', kind === 'long');
       box.classList.toggle('run', !!st.endsAt);
   `);
   assert.match(extra, /__pbFitMediaLayout/);
+  assert.match(extra, /__qCol/);
+  assert.match(extra, /__qPlan/);
+  assert.match(extra, /__fg\.style\.stroke/);
   assert.match(extra, /hour12: false/);
   assert.match(extra, /__pbTintCard\(box, phase,/);
+
+  const lyrics = patchLyricsJsForKitkat("part.match(new RegExp(`(?:${SPACELESS.source})+|(?:(?!${SPACELESS.source})[\\\\s\\\\S])+`, 'gu'))");
+  assert.ok(!lyrics.includes("'gu'"));
+  assert.match(lyrics, /`, 'g'\)/);
 });
 
 test('transpileToChrome30 strips arrow functions, optional chaining, and const/let', () => {
