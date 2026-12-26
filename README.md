@@ -30,23 +30,105 @@
   <a href="docs/README.zh-Hant.md">中文（繁體）</a>
 </p>
 
-<p align="center"><b>Turn an old Android phone into a desk panel for your computer.</b><br>
+<p align="center"><b>Turn an old Android 4.4 (KitKat) or Android 5+ phone or tablet into a native desk panel for your computer.</b><br>
 PC stats, AI coding sessions, music and touch controls over USB or Wi-Fi.<br>
 Windows, Linux and macOS. No root, PhoneBox account or cloud service required.</p>
 
 <p align="center">
-  <a href="https://ersinkoc.github.io/phonebox/"><b>Try the live demo</b></a> ·
-  <a href="https://github.com/ersinkoc/phonebox/releases/latest"><b>Download</b></a> ·
-  <a href="#quick-start"><b>Quick start</b></a>
+  <a href="#android-44-kitkat-support"><b>Android 4.4 KitKat Guide</b></a> ·
+  <a href="#how-to-use-on-kitkat"><b>Build &amp; Install APK</b></a> ·
+  <a href="https://ersinkoc.github.io/phonebox/"><b>Live Demo</b></a> ·
+  <a href="#quick-start"><b>Quick Start</b></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ersinkoc/phonebox/actions/workflows/build.yml"><img src="https://github.com/ersinkoc/phonebox/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
-  <a href="https://github.com/ersinkoc/phonebox/releases/latest"><img src="https://img.shields.io/github/v/release/ersinkoc/phonebox?label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Android-4.4%20KitKat%20(API%2019)-0f766e" alt="Android 4.4 KitKat (API 19)">
+  <img src="https://img.shields.io/badge/Android-5%2B%20(Modern)-3ddc84" alt="Android 5+ (Modern)">
   <img src="https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-.NET%2010-512bd4" alt="Windows, Linux, macOS; .NET 10">
-  <img src="https://img.shields.io/badge/Android-5%2B-3ddc84" alt="Android 5+">
+  <a href="https://github.com/AdZard69/phonebox/releases"><img src="https://img.shields.io/badge/Fork%20Releases-kitkat--0.11.5-blue" alt="Fork Releases"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
+
+## Android 4.4 KitKat Support
+
+> **Tested on real KitKat hardware:** Built and verified live on a **Samsung Galaxy Tab 4 (Android 4.4.2 KitKat, API 19, Chromium 30 WebView)** over both Wi-Fi and USB (`kitkat-0.11.5` flavor, paired with PhoneBox Agent `0.11.5`).
+
+Upstream PhoneBox targets **Android 5.0+ (API 21)** and relies on modern Chromium WebView features (ES6+, CSS Grid, custom properties, container queries, Pointer Events, and native TLS 1.2 sockets). This branch adds a dedicated **`kitkat` (`minSdk = 19`)** native Android flavor and automated web compatibility pipeline so Android 4.4 phones and tablets run the full native app — not just a basic browser tab.
+
+### Real KitKat Tablet Screenshots
+
+| Home & Metrics | AI Quotas & Burn Forecasts |
+|---|---|
+| ![Home page on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/home.png) | ![AI quotas on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/ai-quotas.png) |
+| **System Charts (CPU / GPU / Memory / Network)** | **Touch Shortcuts** |
+| ![System charts on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/system.png) | ![Shortcuts grid on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/shortcuts.png) |
+| **Focus Timer & Clock** | **All Pages Overview & Safe Graphics Toggle** |
+| ![Focus dial on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/focus.png) | ![Overview page on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/overview.png) |
+
+<details>
+<summary><b>More screenshots: World Clocks, Forecast &amp; Calendar</b></summary>
+
+![World clocks, hourly weather forecast, and calendar on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/world.png)
+
+</details>
+
+### What Was Built for Android 4.4 (API 19)
+
+| Layer | What it solves on Android 4.4 / API 19 | Key files |
+|---|---|---|
+| **Gradle Flavor Split** | Separates `kitkat` (`minSdk = 19`) from upstream `modern` (`minSdk = 21`) while keeping `modern` builds untouched | [build.gradle.kts](android/app/build.gradle.kts) |
+| **TLS 1.2 + ECDHE Wrapper** | Android 4.4 Conscrypt supports TLS 1.2 but disables it by default on `SSLSocket`, and bundled OkHttp resets protocols during handshake; wraps both `SSLSocketFactory` and `SSLSocket` to enforce TLS 1.2/1.1 + ECDHE and drop SSLv3 for cert-pinned agent pairing | [Tls12SocketFactory.kt](android/app/src/main/java/net/oxog/phonebox/deskpanel/Tls12SocketFactory.kt) |
+| **Loopback `/agent` Proxy** | API 19's `WebViewClient.shouldInterceptRequest` has only a URL string (no method, request headers, or HTTP status codes); runs a `127.0.0.1` loopback proxy guarded by a per-launch path secret and strict `Origin` check | [KitkatAgentProxy.kt](android/app/src/main/java/net/oxog/phonebox/deskpanel/KitkatAgentProxy.kt) |
+| **Dalvik & API 19 Guards** | Isolates API 20/21/26/29/30/34 framework calls into separate classes (avoiding Dalvik `VerifyError`), adds raster `ic_tile.png` icons, Holo themes, PNG launcher icons, HTTP Open-Meteo fallback, and defaults `SafeGraphics` (`Mode.AUTO`) to software layer + safe effects below API 21 | [MainActivity.kt](android/app/src/main/java/net/oxog/phonebox/deskpanel/MainActivity.kt), [SafeGraphics.kt](android/app/src/main/java/net/oxog/phonebox/deskpanel/SafeGraphics.kt) |
+| **Automated ES5 Web Build** | Gradle's `buildKitkatWeb` task compiles upstream `main/assets/www/` into `kitkat/assets/www/` with zero upstream asset edits: esbuild + Babel + core-js downlevels JS to Chromium 30 ES5, handles `Set` spread, `u`-flag regexes, `Intl.DateTimeFormat.formatToParts`, `URL`, `SVGElement` shims, and `Promise`/`queueMicrotask` | [tools/kitkat-web](tools/kitkat-web/README.md), [js-compat.mjs](tools/kitkat-web/js-compat.mjs) |
+| **CSS3 & Chromium 30 UI** | Rewrites CSS Grid into absolute `%` bounds (`kitkat-grid.css`), flattens `:is()` / `:not()` / `clamp()` / `env()` / `#RRGGBBAA` hex alphas, adds Touch-to-PointerEvent bridge, enlarged bottom page dots, single-page switching, 1× charts, and flat high-contrast layout fixes for Focus, Quotas, Shortcuts, Media, World, and Overview | [css-compat.mjs](tools/kitkat-web/css-compat.mjs), [kitkat-shims.js](tools/kitkat-web/runtime/kitkat-shims.js), [kitkat-grid.css](tools/kitkat-web/runtime/kitkat-grid.css) |
+
+### How to Use on KitKat
+
+> **Branch note:**
+> - **`kitkat-0.11.5` (this branch):** Tested snapshot on real Samsung Galaxy Tab 4 (Android 4.4.2) hardware, aligned with PhoneBox Agent **v0.11.5**.
+> - **`kitkat` branch:** Latest upstream commits synced onto `AdZard69/phonebox`.
+
+#### Step 1 — Install the Desktop Agent on your PC
+
+Run the PhoneBox desktop agent matching **`0.11.5`** on Windows, Linux, or macOS (from the [v0.11.5 release](https://github.com/ersinkoc/phonebox/releases/tag/v0.11.5) or your system installer). Once running, open <http://127.0.0.1:8765> in a browser to configure your pages, shortcuts, weather, and integrations.
+
+#### Step 2 — Get the KitKat APK (`minSdk 19`)
+
+- **Option A — Pre-built APK (fastest):** Download the KitKat APK from the [AdZard69/phonebox Releases](https://github.com/AdZard69/phonebox/releases) page, enable **Settings → Security → Unknown sources** on your Android 4.4 tablet/phone, and install it.
+- **Option B — Build & install from source:**
+  Requires **Node.js 20+**, **JDK 17**, and **Android SDK Platform 35**:
+
+  ```sh
+  # 1. Install web transpiler dependencies and run ES5/CSS compatibility tests
+  cd tools/kitkat-web
+  npm ci
+  npm test
+
+  # 2. Build the KitKat release (or debug) APK and run Android lint + unit tests
+  cd ../../android
+  ./gradlew lintKitkatRelease testKitkatReleaseUnitTest assembleKitkatRelease
+
+  # 3. Install over USB debugging
+  adb install -r app/build/outputs/apk/kitkat/release/app-kitkat-release.apk
+  ```
+
+  *(On machines whose default `java` is JDK 21/25+, set `JAVA_HOME` to your JDK 17 directory before running `./gradlew`.)*
+
+#### Step 3 — Pair with Your PC (Wi-Fi or USB)
+
+- **Wi-Fi Pairing (no USB debugging required):**
+  1. In desktop settings (<http://127.0.0.1:8765>), go to **Settings → General → Wi-Fi & Tailscale**, enable **Let the phone connect without the USB cable**, click **Save**, then **Restart to apply**.
+  2. Click **Pair a phone over Wi-Fi** to show the QR code and pairing link.
+  3. On your KitKat device, open PhoneBox and scan the QR code — or open the pairing link on the tablet and tap **Open in PhoneBox** — then confirm the matching check code.
+- **USB Mode (`adb`):**
+  1. Enable **Settings → Developer options → USB debugging** on the tablet and connect a **data-capable** USB cable (if Android doesn't prompt for USB debugging, verify the cable supports data, not charge-only).
+  2. Accept the RSA authorization dialog on the tablet screen. PhoneBox connects over `adb reverse` automatically.
+- **Tips for smoother KitKat performance:**
+  - Leave **Graphics: Safe** enabled in the Overview top bar on Chromium 30 devices (enabled automatically below API 21) to keep touches and swipes responsive.
+  - Tap **Settings → All pages icon (grid)** in the bottom bar for easier navigation if edge swipes feel tight on older touchscreens.
+
+---
 
 <p align="center"><img src="docs/hero-0.6.png" width="900" alt="PhoneBox on three phones showing automation, home and planner pages"><br>
 <sub>Example layouts with demo data.</sub></p>
