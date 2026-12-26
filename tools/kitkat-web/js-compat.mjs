@@ -265,8 +265,12 @@ export function patchBasicJsForKitkat(source) {
     "    dial.innerHTML = ringSvg(shownPct, pacePos); // numbers only\n    const __fg = dial.querySelector('.fg');\n    if (__fg) __fg.style.stroke = (l.percent >= 95 || l.severity === 'critical') ? '#ef4444' : (l.percent >= 80 || l.severity === 'warning') ? '#f59e0b' : __qCol;",
   );
   out = out.replace(
+    "      if (!data) return;\n      if (!data.groups.length) { sum.textContent = ''; grid.replaceChildren(h('div', 'empty', t('w.measuring'))); return; }",
+    "      if (!data) return;\n      if (grid.__pbTouchUntil > Date.now()) return;\n      if (!data.groups.length) { sum.textContent = ''; grid.replaceChildren(h('div', 'empty', t('w.measuring'))); return; }",
+  );
+  out = out.replace(
     "    box.style.setProperty('--c', '#f472b6');\n    box.append(h('div', 'p-head', h('span', 's-label', t('w.processes')), sum, seg), grid);",
-    "    box.style.setProperty('--c', '#f472b6');\n    const __pHead = h('div', 'p-head', h('span', 's-label', t('w.processes')), sum, seg);\n    __pHead.firstChild.style.color = '#f472b6';\n    box.append(__pHead, grid);",
+    "    box.style.setProperty('--c', '#f472b6');\n    const __pHead = h('div', 'p-head', h('span', 's-label', t('w.processes')), sum, seg);\n    __pHead.firstChild.style.color = '#f472b6';\n    if (grid.addEventListener) {\n      grid.addEventListener('touchstart', () => { grid.__pbTouchUntil = Date.now() + 900; }, true);\n      const __pClr = () => { grid.__pbTouchUntil = 0; };\n      grid.addEventListener('touchend', __pClr, true);\n      grid.addEventListener('touchcancel', __pClr, true);\n    }\n    box.append(__pHead, grid);",
   );
   // Media vertical thumbnail stacking + aspect-ratio fit without Chrome 30 squishing
   out = out.replace(
