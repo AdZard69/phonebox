@@ -174,6 +174,13 @@ export function patchPcJsForKitkat(source) {
   );
 }
 
+export function patchLyricsJsForKitkat(source) {
+  return source.replace(
+    "new RegExp(`(?:${SPACELESS.source})+|(?:(?!${SPACELESS.source})[\\\\s\\\\S])+`, 'gu')",
+    "new RegExp(`(?:${SPACELESS.source})+|(?:(?!${SPACELESS.source})[\\\\s\\\\S])+`, 'g')",
+  );
+}
+
 export function patchBasicJsForKitkat(source) {
   let out = source.replace(
     '    box.append(grid);\n    return { update: () => applyToggles(box) };',
@@ -219,12 +226,16 @@ export function patchBasicJsForKitkat(source) {
     "meter(dk.name === '/' ? tp('DISK') : dk.name, Math.round((dk.usedGb / dk.totalGb) * 100) + '%', (dk.usedGb / dk.totalGb) * 100, cssVar('--up'))",
   );
   out = out.replace(
-    "        const st = Q_STYLE[p.id.split('@')[0]] || { color: '#94a3b8', logo: '●' };\n        const card = h('div', 'q-card' + (p.limits.length >= 4 ? ' q-card-compact' : ''));\n        card.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);\n        card.style.flex = needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, p.limits.length) + 0.3);\n        card.appendChild(h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),\n          p.updatedAt ? h('span', 'q-upd', fmtDur(Date.now() - p.updatedAt) + ' ago') : null));",
-    "        const st = Q_STYLE[p.id.split('@')[0]] || { color: '#94a3b8', logo: '●' };\n        const card = h('div', 'q-card' + (p.limits.length >= 4 ? ' q-card-compact' : ''));\n        const __qCol = document.body.dataset.theme === 'white' ? st.light || '#94a3b8' : st.color;\n        card.style.setProperty('--q', __qCol);\n        if (window.__pbTintCard) window.__pbTintCard(card, null, __qCol);\n        card.style.flex = needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, p.limits.length) + 0.3);\n        const __qHead = h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),\n          p.updatedAt ? h('span', 'q-upd', fmtDur(Date.now() - p.updatedAt) + ' ago') : null);\n        __qHead.firstChild.style.color = __qCol;\n        const __qPlan = __qHead.querySelector('.q-plan');\n        if (__qPlan) {\n          __qPlan.style.color = __qCol;\n          if (window.__pbColorAlpha) __qPlan.style.background = window.__pbColorAlpha(__qCol, 0.16);\n        }\n        card.appendChild(__qHead);",
+    "  const st = Q_STYLE[baseProviderId(p.id)] || { color: '#94a3b8', logo: '●' };\n  const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : ''));\n  card.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);\n  if (flex) card.style.flex = flex;",
+    "  const st = Q_STYLE[baseProviderId(p.id)] || { color: '#94a3b8', logo: '●' };\n  const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : ''));\n  const __qCol = document.body.dataset.theme === 'white' ? st.light || '#94a3b8' : st.color;\n  card.style.setProperty('--q', __qCol);\n  if (window.__pbTintCard) window.__pbTintCard(card, null, __qCol);\n  if (flex) card.style.flex = flex;",
   );
   out = out.replace(
-    '          dial.innerHTML = ringSvg(l.percent, pace?.elapsed); // numbers only',
-    "          dial.innerHTML = ringSvg(l.percent, pace?.elapsed); // numbers only\n          const __fg = dial.querySelector('.fg');\n          if (__fg) __fg.style.stroke = (l.percent >= 95 || l.severity === 'critical') ? '#ef4444' : (l.percent >= 80 || l.severity === 'warning') ? '#f59e0b' : __qCol;",
+    "  card.appendChild(h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),\n    p.updatedAt ? h('span', 'q-upd', fmtDur(clockNow() - p.updatedAt) + ' ago') : null));",
+    "  const __qHead = h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),\n    p.updatedAt ? h('span', 'q-upd', fmtDur(clockNow() - p.updatedAt) + ' ago') : null);\n  __qHead.firstChild.style.color = __qCol;\n  const __qPlan = __qHead.querySelector('.q-plan');\n  if (__qPlan) {\n    __qPlan.style.color = __qCol;\n    if (window.__pbColorAlpha) __qPlan.style.background = window.__pbColorAlpha(__qCol, 0.16);\n  }\n  card.appendChild(__qHead);",
+  );
+  out = out.replace(
+    '    dial.innerHTML = ringSvg(shownPct, pacePos); // numbers only',
+    "    dial.innerHTML = ringSvg(shownPct, pacePos); // numbers only\n    const __fg = dial.querySelector('.fg');\n    if (__fg) __fg.style.stroke = (l.percent >= 95 || l.severity === 'critical') ? '#ef4444' : (l.percent >= 80 || l.severity === 'warning') ? '#f59e0b' : __qCol;",
   );
   out = out.replace(
     "    box.style.setProperty('--c', '#f472b6');\n    box.append(h('div', 'p-head', h('span', 's-label', t('w.processes')), sum, seg), grid);",
@@ -232,9 +243,9 @@ export function patchBasicJsForKitkat(source) {
   );
   // Media vertical thumbnail stacking + aspect-ratio fit without Chrome 30 squishing
   out = out.replace(
-    "    img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); setArtColor(averageColor(img)); });",
+    "    img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); setArtColor(averageColor(img), img); });",
     "    if (window.__pbFitMediaLayout) { window.__pbFitMediaLayout(box, img); setTimeout(() => window.__pbFitMediaLayout(box, img), 60); }\n" +
-    "    img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); if (window.__pbFitMediaLayout) window.__pbFitMediaLayout(box, img); setArtColor(averageColor(img)); });",
+    "    img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); if (window.__pbFitMediaLayout) window.__pbFitMediaLayout(box, img); setArtColor(averageColor(img), img); });",
   );
   // Sessions & GitHub & Calendar & Pomodoro color tinting + WorldClock Chrome 30 hour12 compatibility
   out = out.replace(
@@ -308,6 +319,7 @@ export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
   const mainEntry = path.resolve(wwwSrcDir, 'main.js');
   const pcEntry = path.resolve(wwwSrcDir, 'widgets', 'pc.js');
   const basicEntry = path.resolve(wwwSrcDir, 'widgets', 'basic.js');
+  const lyricsEntry = path.resolve(wwwSrcDir, 'widgets', 'lyrics.js');
   const mainBundleRes = await esbuild.build({
     entryPoints: [mainEntry],
     bundle: true,
@@ -332,6 +344,11 @@ export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
           const raw = await fs.promises.readFile(args.path, 'utf8');
           return { contents: patchBasicJsForKitkat(raw), loader: 'js' };
         });
+        build.onLoad({ filter: /[\\/]widgets[\\/]lyrics\.js$/ }, async (args) => {
+          if (path.resolve(args.path) !== lyricsEntry) return null;
+          const raw = await fs.promises.readFile(args.path, 'utf8');
+          return { contents: patchLyricsJsForKitkat(raw), loader: 'js' };
+        });
       },
     }],
   });
@@ -341,7 +358,14 @@ export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
   // 4. Resolve all locale-*.js packs + i18n.js at build time: inline only 'en' for instant cold boot
   // and emit per-language JSON packs under locales/<code>.json for lazy synchronous loading when needed.
   const indexHtml = fs.readFileSync(path.join(wwwSrcDir, 'index.html'), 'utf8');
-  const localeScripts = [...indexHtml.matchAll(/<script src="(locale-[^"]+\.js)"><\/script>/g)].map((m) => m[1]);
+  const localeScripts = [];
+  const seenLocales = new Set();
+  for (const m of indexHtml.matchAll(/<script(?:\s+defer)?\s+src="(locale-[^"]+\.js)"><\/script>|['"](locale-[^'"]+\.js)['"]/g)) {
+    const file = m[1] || m[2];
+    if (!file || seenLocales.has(file)) continue;
+    seenLocales.add(file);
+    localeScripts.push(file);
+  }
   const i18nCtx = {
     window: null,
     self: null,
@@ -390,13 +414,10 @@ export async function buildKitkatJs(wwwSrcDir, outDir, runtimeDir) {
   fs.writeFileSync(path.join(outDir, 'locales.bundle.js'), `window.PhoneBoxLocaleData=JSON.parse(${enLiteral});\n`, 'utf8');
   fs.copyFileSync(path.join(runtimeDir, 'kitkat-i18n.js'), path.join(outDir, 'i18n.js'));
 
-  // 5. Transpile remaining standalone classic scripts (compat.js, icons.js)
-  const entries = fs.readdirSync(wwwSrcDir);
-  for (const name of entries) {
-    if (!name.endsWith('.js')) continue;
-    if (name.startsWith('locale-') || name === 'main.js' || name === 'i18n.js' || name === 'grid.js' ||
-        name === 'registry.js' || name === 'appearance.js' || name === 'battery-reminder.js' ||
-        name === 'browser.js' || name === 'theme-depth.js' || name === 'tones.js' || name === 'cq-units.js') {
+  // 5. Transpile remaining standalone classic scripts loaded by index.html (compat.js, icons.js)
+  for (const m of indexHtml.matchAll(/<script(?:\s+defer)?\s+src="([^"]+\.js)"><\/script>/g)) {
+    const name = m[1];
+    if (name.startsWith('locale-') || name === 'main.js' || name === 'i18n.js' || name === 'cq-units.js') {
       continue;
     }
     const raw = fs.readFileSync(path.join(wwwSrcDir, name), 'utf8');

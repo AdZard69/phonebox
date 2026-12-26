@@ -670,6 +670,14 @@
           { type: 'minute', value: m[5] },
         ];
       }
+      var tm = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(str.trim());
+      if (tm) {
+        return [
+          { type: 'hour', value: tm[1] },
+          { type: 'minute', value: tm[2] },
+          { type: 'second', value: tm[3] || '0' },
+        ];
+      }
       return [];
     };
     root.Intl.DateTimeFormat = PatchedDTF;
