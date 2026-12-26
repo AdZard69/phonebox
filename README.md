@@ -30,11 +30,13 @@
   <a href="docs/README.zh-Hant.md">中文（繁體）</a>
 </p>
 
-<p align="center"><b>Turn an old Android phone into a desk panel for your computer.</b><br>
-PC stats, AI coding sessions, music and touch controls over USB or Wi-Fi.<br>
+<p align="center"><b>Turn an old Android 4.4 (KitKat) or Android 5+ phone or tablet into a native desk panel for your computer.</b><br>
+PC stats, AI coding sessions, music, Flip Clock and touch controls over USB or Wi-Fi.<br>
 Windows, Linux and macOS. No root, PhoneBox account or cloud service required.</p>
 
 <p align="center">
+  <a href="#android-44-kitkat-support"><b>Android 4.4 KitKat Guide</b></a> ·
+  <a href="#how-to-use-on-kitkat"><b>Build &amp; Install APK</b></a> ·
   <a href="https://ersinkoc.github.io/phonebox/"><b>Try the live demo</b></a> ·
   <a href="#windows-installer"><b>Download for Windows</b></a> ·
   <a href="https://github.com/ersinkoc/phonebox/releases/latest"><b>All downloads</b></a> ·
@@ -42,12 +44,98 @@ Windows, Linux and macOS. No root, PhoneBox account or cloud service required.</
 </p>
 
 <p align="center">
-  <a href="https://github.com/ersinkoc/phonebox/actions/workflows/build.yml"><img src="https://github.com/ersinkoc/phonebox/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
-  <a href="https://github.com/ersinkoc/phonebox/releases/latest"><img src="https://img.shields.io/github/v/release/ersinkoc/phonebox?label=release" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-.NET%2010-512bd4" alt="Windows, Linux, macOS; .NET 10">
+  <img src="https://img.shields.io/badge/Android-4.4%20KitKat%20(API%2019)-0f766e" alt="Android 4.4 KitKat (API 19)">
   <img src="https://img.shields.io/badge/Android-5%2B-3ddc84" alt="Android 5+">
+  <a href="https://github.com/ersinkoc/phonebox/actions/workflows/build.yml"><img src="https://github.com/ersinkoc/phonebox/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <a href="https://github.com/ersinkoc/phonebox/releases/latest"><img src="https://github.com/ersinkoc/phonebox/releases/latest" alt="Latest release badge"></a>
+  <img src="https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-.NET%2010-512bd4" alt="Windows, Linux, macOS; .NET 10">
+  <a href="https://github.com/AdZard69/phonebox/releases"><img src="https://img.shields.io/badge/Fork%20Releases-kitkat-blue" alt="Fork Releases"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
+
+## Android 4.4 KitKat Support
+
+> **Tested on real KitKat hardware:** Built and verified live on a **Samsung Galaxy Tab 4 (`SM-T231`, Android 4.4.2 KitKat, API 19, Chromium 30 WebView)** over Wi-Fi paired with PhoneBox Agent `0.13.x`.
+
+Upstream PhoneBox targets **Android 5.0+ (API 21)** and relies on modern Chromium WebView features (ES6+, CSS Grid, custom properties, container queries, Pointer Events, and native TLS 1.2 sockets). This branch adds a dedicated **`kitkat` (`minSdk = 19`)** Gradle flavor and an automated build-time web transpiler so Android 4.4 phones and tablets run the full native app cleanly without modifying upstream `android/app/src/main/assets/www/` sources.
+
+### Real KitKat Tablet Screenshots (`SM-T231`)
+
+| Home Dashboard & Live Media Thumbnail | Full-Screen Split-Flap Flip Clock |
+|---|---|
+| ![Home page on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/home.png) | ![Split-flap Flip Clock page on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/flip-clock.png) |
+| **AI Quotas & Burn Forecasts** | **System Charts & Meters** |
+| ![AI quotas on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/ai-quotas.png) | ![System charts on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/system.png) |
+| **Live Processes (Swipe-Safe Grid)** | **Touch Shortcuts** |
+| ![Processes grid on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/processes.png) | ![Shortcuts grid on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/shortcuts.png) |
+| **Focus Timer & Clock** | **Music & 7-Day Forecast** |
+| ![Focus timer on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/focus.png) | ![Music player on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/music.png) |
+
+<details>
+<summary><b>More screenshots: All Pages Overview &amp; World Clocks / Calendar</b></summary>
+
+| All Pages Overview (`Graphics: Safe`) | World Clocks, Hourly Forecast &amp; Calendar |
+|---|---|
+| ![Overview page on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/overview.png) | ![World clocks, hourly weather forecast, and calendar on Galaxy Tab 4 KitKat](docs/screenshots/kitkat/world.png) |
+
+</details>
+
+### What Was Built for Android 4.4 (API 19)
+
+| Layer | What it solves on Android 4.4 / API 19 | Key files |
+|---|---|---|
+| **Gradle Flavor Split** | Separates `kitkat` (`minSdk = 19`) from upstream `modern` (`minSdk = 21`) while keeping `modern` builds untouched and lint/unit tests passing across both flavors | [build.gradle.kts](android/app/build.gradle.kts) |
+| **TLS 1.2 + ECDHE Wrapper** | Android 4.4 Conscrypt supports TLS 1.2 but disables it by default on `SSLSocket`, and bundled OkHttp resets protocols during handshake; wraps both `SSLSocketFactory` and `SSLSocket` to enforce TLS 1.2/1.1 + ECDHE and drop SSLv3 for cert-pinned agent pairing | [Tls12SocketFactory.kt](android/app/src/main/java/net/oxog/phonebox/deskpanel/Tls12SocketFactory.kt) |
+| **Loopback `/agent` Proxy** | API 19's `WebViewClient.shouldInterceptRequest` provides only a URL string (no method, headers, or HTTP status codes); runs a `127.0.0.1` loopback proxy guarded by a per-launch path secret and strict `Origin` check | [KitkatAgentProxy.kt](android/app/src/main/java/net/oxog/phonebox/deskpanel/KitkatAgentProxy.kt) |
+| **Dalvik & API 19 Guards** | Isolates API 20/21/26/29/30/34 calls into separate classes (preventing Dalvik `VerifyError`), pins `androidx.webkit 1.11.0`, adds raster `ic_tile.png` icons, Holo themes, PNG launcher icons, HTTP Open-Meteo fallback, and defaults `SafeGraphics` (`Mode.AUTO`) below API 21 | [MainActivity.kt](android/app/src/main/java/net/oxog/phonebox/deskpanel/MainActivity.kt), [SafeGraphics.kt](android/app/src/main/java/net/oxog/phonebox/deskpanel/SafeGraphics.kt) |
+| **Automated ES5 Web Build** | Gradle's `buildKitkatWeb` task compiles upstream `main/assets/www/` into `kitkat/assets/www/` at build time using esbuild + Babel + core-js (`Set` spread, `u`-flag regexes, `Intl.DateTimeFormat.formatToParts`, `URL`, `URLSearchParams`, `Promise`/`AbortController`/`fetch`) plus lightweight English startup locale bundling | [tools/kitkat-web](tools/kitkat-web/README.md), [js-compat.mjs](tools/kitkat-web/js-compat.mjs) |
+| **Chromium 30 Layout, Flip Clock &amp; Swipes** | Rewrites CSS Grid into absolute `%` bounds (`kitkat-grid.css`), flattens `:is()` / `:not()` / `clamp()` / `env()` / `#RRGGBBAA` / `color-mix()` custom properties, fixes Chromium 30 `<button>` SVG centering and dynamic range slider fill, prevents `touchcancel` on horizontal swipes over interactive process cards, freezes process DOM reordering mid-touch, and adds a full-screen **Split-Flap Flip Clock** UI for dedicated Clock-only pages | [css-compat.mjs](tools/kitkat-web/css-compat.mjs), [kitkat-shims.js](tools/kitkat-web/runtime/kitkat-shims.js), [kitkat-grid.css](tools/kitkat-web/runtime/kitkat-grid.css) |
+
+### How to Use on KitKat
+
+> **Branches on `AdZard69/phonebox`:**
+> - **`kitkat` (this branch):** Rebased onto latest upstream (**0.13.1+**), including live Split-Flap Flip Clock, Chromium 30 swipe/slider/centering fixes, and automated `buildKitkatWeb` asset compilation.
+> - **`kitkat-0.11.5` branch:** Frozen tested **0.11.5** KitKat snapshot for `SM-T231` paired with PhoneBox Agent `0.11.5`.
+
+#### Step 1 — Install the Desktop Agent on your PC
+
+Install the latest PhoneBox desktop agent on Windows, Linux, or macOS (see [Quick start](#quick-start) below). Once running, open <http://127.0.0.1:8765> in a browser to configure your pages, shortcuts, weather, and integrations.
+
+> **Tip (Flip Clock page):** Add a page with a single `12x6` **Clock** widget and disable **Status**, **Date**, **Weather**, and **Blink colon** in its options to turn your tablet into a full-screen **Split-Flap Flip Clock** (HH | MM tiles animate only when hours or minutes change).
+
+#### Step 2 — Get the KitKat APK (`minSdk 19`)
+
+- **Option A — Pre-built APK (fastest):** Download the KitKat APK from the [AdZard69/phonebox Releases](https://github.com/AdZard69/phonebox/releases) page, enable **Settings → Security → Unknown sources** on your Android 4.4 tablet/phone, and install it.
+- **Option B — Build &amp; install from source:**
+  Requires **Node.js 20+**, **JDK 17**, and **Android SDK Platform 35**:
+
+  ```sh
+  # 1. Install web transpiler dependencies and run ES5/CSS compatibility tests
+  cd tools/kitkat-web
+  npm ci
+  npm test
+
+  # 2. Build the KitKat release (or debug) APK and run Android lint + unit tests
+  cd ../../android
+  JAVA_HOME=/path/to/jdk-17 ./gradlew lintKitkatRelease testKitkatReleaseUnitTest assembleKitkatRelease
+
+  # 3. Install over USB debugging
+  adb install -r app/build/outputs/apk/kitkat/release/app-kitkat-release.apk
+  ```
+
+#### Step 3 — Pair with Your PC (Wi-Fi or USB)
+
+- **Wi-Fi Pairing (no USB debugging required):**
+  1. In desktop settings (<http://127.0.0.1:8765>), go to **Settings → General → Wi-Fi &amp; Tailscale**, enable **Let the phone connect without the USB cable**, click **Save**, then **Restart to apply**.
+  2. Click **Pair a phone over Wi-Fi** to show the QR code and pairing link.
+  3. On your KitKat device, open PhoneBox and scan the QR code — or open the pairing link in the tablet browser and tap **Open in PhoneBox** — then confirm the matching check code.
+- **USB Mode (note on Android 4.4 `adbd`):**
+  Upstream `adb reverse` requires Android 5.0+ (`minSdk 21`) on most KitKat devices whose `adbd` daemon lacks `adb reverse`, so **Wi-Fi pairing** is the recommended connection method on Android 4.4 tablets such as the Galaxy Tab 4 (`SM-T231`).
+- **Tips for smoother KitKat performance:**
+  - Leave **Graphics: Safe** enabled in the Overview top bar on Chromium 30 devices (enabled automatically below API 21) to keep touches and swipes responsive.
+  - Tap the **All pages grid (`⊞`)** icon in the bottom dock at any time to jump straight to any page.
+
+---
 
 <p align="center"><img src="docs/hero-0.6.png" width="900" alt="PhoneBox on three phones showing automation, home and planner pages"><br>
 <sub>Example layouts with demo data.</sub></p>
