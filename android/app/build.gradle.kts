@@ -27,11 +27,23 @@ android {
 
     defaultConfig {
         applicationId = "net.oxog.phonebox.deskpanel"
-        minSdk = 21 // Android 5.0; see CONTRIBUTING.md before changing it
+        minSdk = 19
         targetSdk = 35
         versionCode = 85
         versionName = "0.13.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    flavorDimensions += "compat"
+    productFlavors {
+        create("modern") {
+            dimension = "compat"
+            minSdk = 21 // Android 5.0; see CONTRIBUTING.md before changing it
+        }
+        create("kitkat") {
+            dimension = "compat"
+            minSdk = 19
+        }
     }
 
     signingConfigs {
@@ -80,22 +92,43 @@ android {
 
 // JaCoCo report for the JVM unit tests: HTML for a person, XML (Cobertura) for the repository coverage gate.
 tasks.register<JacocoReport>("jacocoDebugUnitTestReport") {
-    dependsOn("testDebugUnitTest")
+    dependsOn("testModernDebugUnitTest")
     group = "verification"
     description = "Coverage of the debug unit tests (HTML + XML in build/reports/jacoco)."
 
-    val classes = fileTree("$buildDir/intermediates/javac/debug") { exclude(jacocoExcludes) } +
-        fileTree("$buildDir/tmp/kotlin-classes/debug") { exclude(jacocoExcludes) }
+    val classes = fileTree("$buildDir/intermediates/javac/modernDebug") { exclude(jacocoExcludes) } +
+        fileTree("$buildDir/tmp/kotlin-classes/modernDebug") { exclude(jacocoExcludes) }
 
     classDirectories.setFrom(classes)
     sourceDirectories.setFrom(files("src/main/java", "src/main/kotlin"))
-    executionData.setFrom(fileTree("$buildDir") { include("jacoco/testDebugUnitTest.exec") })
+    executionData.setFrom(fileTree("$buildDir") { include("jacoco/testModernDebugUnitTest.exec") })
 
     reports {
         html.required.set(true)
         xml.required.set(true)
         xml.outputLocation.set(file("$buildDir/reports/jacoco/jacocoDebugUnitTestReport.xml"))
         csv.required.set(false)
+    }
+}
+
+val buildKitkatWeb by tasks.registering(Exec::class) {
+    val scriptDir = rootProject.file("../tools/kitkat-web")
+    workingDir = scriptDir
+    commandLine("node", "build.mjs")
+    inputs.dir(file("src/main/assets/www"))
+    inputs.dir(file("${scriptDir.path}/runtime"))
+    inputs.file(file("${scriptDir.path}/build.mjs"))
+    inputs.file(file("${scriptDir.path}/js-compat.mjs"))
+    inputs.file(file("${scriptDir.path}/css-compat.mjs"))
+    inputs.file(file("${scriptDir.path}/html-compat.mjs"))
+    outputs.dir(file("src/kitkat/assets/www"))
+}
+
+afterEvaluate {
+    tasks.matching {
+        it.name == "preKitkatDebugBuild" || it.name == "preKitkatReleaseBuild"
+    }.configureEach {
+        dependsOn(buildKitkatWeb)
     }
 }
 
